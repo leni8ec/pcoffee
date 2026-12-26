@@ -1,0 +1,18 @@
+# Local and sensitive notes (host IPs, MACs, keys, VPN details)
+/internal/
+research/internal/
+
+# Build artifacts
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+*.user
+*.suo
+.vs/
+
+# System files
+Thumbs.db
+.DS_Store
+*.log
