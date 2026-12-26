@@ -82,20 +82,37 @@ def local_broadcasts() -> list[str]:
                 if b:
                     result.append(b)
         elif sys.platform == "win32":
-            out = subprocess.run(["ipconfig"], capture_output=True,
-                                 text=True, timeout=2, check=False).stdout
-            lines = out.splitlines()
-            for i, line in enumerate(lines):
-                m_ip = re.search(r"IPv4.*?:\s*(\d+\.\d+\.\d+\.\d+)", line)
-                if not m_ip:
-                    continue
-                for nxt in lines[i + 1:i + 5]:
-                    m_mask = re.search(r"Subnet Mask.*?:\s*(\d+\.\d+\.\d+\.\d+)", nxt)
-                    if m_mask:
-                        b = _broadcast_for(m_ip.group(1), m_mask.group(1))
-                        if b:
-                            result.append(b)
-                        break
+            ps = ("Get-NetIPAddress -AddressFamily IPv4 | "
+                  "Where-Object { $_.IPAddress -notlike '127.*' } | "
+                  "ForEach-Object { \"$($_.IPAddress)/$($_.PrefixLength)\" }")
+            out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps],
+                                 capture_output=True, text=True, timeout=6, check=False).stdout
+            for ip, prefix in re.findall(r"\b(\d+\.\d+\.\d+\.\d+)/(\d+)\b", out):
+                mask = str(ipaddress.IPv4Network(f"0.0.0.0/{prefix}", strict=False).netmask)
+                b = _broadcast_for(ip, mask)
+                if b:
+                    result.append(b)
+            if not result:
+                # Label-independent fallback for local ipconfig output.
+                out = subprocess.run(["ipconfig"], capture_output=True,
+                                     text=True, timeout=3, check=False).stdout
+                lines = out.splitlines()
+                for i, line in enumerate(lines):
+                    m_ip = re.search(r"IPv4[^:]*:\s*(\d+\.\d+\.\d+\.\d+)", line)
+                    if not m_ip or m_ip.group(1).startswith("127."):
+                        continue
+                    for nxt in lines[i + 1:i + 8]:
+                        m_mask = re.search(r":\s*(\d+\.\d+\.\d+\.\d+)\s*$", nxt)
+                        if not m_mask:
+                            continue
+                        candidate = m_mask.group(1)
+                        mask_int = int(ipaddress.IPv4Address(candidate))
+                        inv = (~mask_int) & 0xFFFFFFFF
+                        if mask_int and (inv & (inv + 1)) == 0:
+                            b = _broadcast_for(m_ip.group(1), candidate)
+                            if b:
+                                result.append(b)
+                            break
     except (OSError, subprocess.SubprocessError):
         pass
     result.append("255.255.255.255")

@@ -8,27 +8,21 @@
 
 ## Command
 
+The build script compiles every `src\*.cs` file and embeds every `src\lang\*.json` and `src\Icons\*.png` as resources, so adding a language file is enough to extend localization:
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
 Equivalent manual command from the repository root:
 
-The build script compiles every `src\*.cs` file and embeds every `src\lang\*.json` as a resource, so adding a language file is enough to extend localization:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
-```
-
-Equivalent manual command (exact resource list depends on `src\lang\`):
-
 ```bat
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /out:bin\pcoffee.exe /win32manifest:src\app.manifest /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /resource:src\lang\en.json,lang.en.json /resource:src\lang\ru.json,lang.ru.json src\*.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /out:bin\pcoffee.exe /win32manifest:src\app.manifest /r:System.Drawing.dll /r:System.Windows.Forms.dll /resource:src\lang\en.json,lang.en.json /resource:src\lang\ru.json,lang.ru.json /resource:src\Icons\cup.png,icon.cup.png /resource:src\Icons\cup.steam.png,icon.cup.steam.png src\*.cs
 ```
 
 Output: `bin\pcoffee.exe` plus `bin\pc.cmd` (local alias shim). The `app.manifest` enables PerMonitorV2 DPI awareness so tray menus render text crisply on scaled displays. Close the running tray (`pc exit`) before rebuilding, because Windows locks an executable that is in use.
 
-Only one binary is shipped. The `pc` alias is created at install time: `pc.cmd` passes `--cli` so `pc` with no arguments prints help, while double-clicking `pcoffee.exe` starts the tray. Scoop creates both names via `"bin": [["pcoffee.exe", "pc.exe"], "pcoffee.exe"]` in `scoop/pcoffee.json`.
+Only one binary is shipped. The `pc` alias is created at install time: `pc.cmd` passes `--cli` so `pc` with no arguments prints help, while double-clicking `pcoffee.exe` starts the tray. Scoop exposes both names via `"bin": [["pcoffee.exe", "pc.exe"], "pcoffee.exe"]` in `scoop/pcoffee.json`; `pc.exe` runs `pcoffee.exe` directly, so use `pc help` or `pc st` for CLI use there.
 
 ## Local install
 
