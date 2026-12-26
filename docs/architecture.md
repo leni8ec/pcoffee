@@ -1,37 +1,44 @@
 # Architecture
 
-How pcoffee is built: components, state storage, IPC, and extension points. Behavior and command semantics are in [behavior.md](behavior.md); interface and visual norms are in [style.md](style.md) and [icons.md](icons.md).
+What pcoffee is, which boundaries it keeps, and what future extensions may rely on. User-visible behavior is in [behavior.md](behavior.md); presentation norms in [style.md](style.md) and [icons.md](icons.md); build and install in [build.md](build.md); source code owns implementation details.
 
-## Design
+## Intent
 
-CLI-first: one executable, no background service, no elevation for normal operation, no `schtasks` except the admin-only `awake` wake timer, and no forced termination of other processes. State transitions are plain-text commands over a Windows named pipe `Local\Pcoffee_<SID>` scoped to the current user SID. The tray is a view and quick toggle over the same state; there are no GUI-only state transitions.
+- Ship a small dependency-free distribution with a GUI tray executable and a console CLI executable built from the same sources; no background service, no elevation for normal use, no forced termination of other processes.
+- Double-clicking the tray executable opens the tray without a console window; CLI commands run synchronously in terminals, pipes, and SSH.
+- The CLI starts the companion tray executable when needed; both share the same control endpoint and user state.
+- Keep control CLI-first: the tray is a view and a quick toggle over the same state, with no GUI-only state transitions.
+- Support local use, remote control over SSH, and Wake-on-LAN from another LAN host.
+- Keep state scoped to the current Windows user; other accounts must not control or observe it.
 
-## Components
+## Responsibilities
 
-- `src/Program.cs` - entry point, CLI argument handling, help, power commands, Wake-on-LAN packet construction and broadcast discovery.
-- `src/TimeSpec.cs` - relative-duration and clock-time parsing shared by CLI and tray.
-- `src/TrayApp.cs` - `TrayContext` (ApplicationContext): state fields, transition logic, `HoldLoop`, context menu, named-pipe server.
-- `src/Icons.cs` - tray icon rendering; see [icons.md](icons.md).
-- `src/TimePickerForm.cs` - WinForms dialog for entering hours and minutes; see [style.md](style.md).
-- `src/Loc.cs` - localization loader for embedded `src/lang/*.json` (flat JSON string maps) and key-value settings persistence.
-- `src/Native.cs` - Win32 P/Invoke (`SetThreadExecutionState`, `SetSuspendState`).
-- `src/Pipe.cs` - pipe name and client helper.
-- `src/WakeTimer.cs` - admin-only Task Scheduler wake timer (`WakeToRun=true`).
-- `src/app.manifest` - PerMonitorV2 DPI awareness.
+- **CLI entry**: parse arguments and help, run power actions and Wake-on-LAN, start the tray when asked, and forward timer commands to the running tray.
+- **Tray**: own timer state and transitions, menu, icon, tooltip, wake-timer scheduling, and the local control endpoint.
+- **Time input**: share one interpretation of relative durations and clock times between CLI and tray; provide a picker for custom values.
+- **Wake timer**: schedule an operating-system wake event when permitted by elevation; keep tray state honest when the event cannot be removed.
+- **Preferences and localization**: persist language, icon theme, and remembered relative durations per user; load embedded language maps with English fallback.
+- **Icons**: render state indicators according to [icons.md](icons.md).
 
-## State and mechanisms
+## Invariants
 
-`TrayContext` holds `_awake`, `_holdUntil`, `_wakeAt`, `_sleepAt`, and `_displayOn`. State changes and UI updates run on the WinForms UI thread: pipe commands are marshaled with `Control.Invoke`, and `HoldLoop` posts due-timer checks with `BeginInvoke`. `ApplyState` commits a transition and signals the hold thread.
+- Timer windows never overlap as described in [behavior.md](behavior.md); a new timer wins, and manual release or click cancellation clears timers subject to the wake-timer elevation limit.
+- A sleep hold is released for every cancellation path, including CLI, tray click, timer expiry, and application exit.
+- State changes and UI updates are serialized; background loops only request transitions and must not kill the control endpoint on a malformed or failing command.
+- CLI and tray share the same time grammar, exit codes, and localized messages; a missing translation falls back to English instead of showing a raw key.
+- Preferences are advisory: missing, stale, or malformed values fall back to defaults and never block startup.
 
-Sleep hold is owned by the dedicated `HoldLoop` thread, which calls `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED[, ES_DISPLAY_REQUIRED])` while awake and `ES_CONTINUOUS` otherwise; no other thread calls `SetThreadExecutionState`. Sleep and hibernate call `SetSuspendState` from `powrprof.dll`. Wake-on-LAN is a 102-byte UDP port 9 magic packet to broadcasts derived from local network interfaces (plus limited broadcast `255.255.255.255`).
+## Control endpoint
 
-IPC is a one-request / one-reply line over the named pipe; replies may be multiline and are read until EOF. Adding a language means adding `src/lang/<code>.json` with the same keys as `en.json`; `scripts/build.ps1` embeds all files automatically.
+- The tray accepts one command per connection with one reply; replies may contain multiple lines.
+- The endpoint is local and per-user, so separate accounts cannot interfere.
+- Supported commands cover status, hold, sleep, awake, display, theme, language, install/start, and exit; invalid input returns a localized error reply.
 
-## Future connectors (OpenCode, T3 Code, JetBrains, ...)
+## Future extension: sleep-hold leases
 
-The tray is meant to become an arbiter of **sleep-hold leases** rather than a single global flag. Each program holds its own lease and releases only that lease.
+The tray is intended to become an arbiter of sleep-hold **leases** rather than only a global flag. Each program holds its own lease and releases only that lease.
 
-Planned forward-compatible extension of the same pipe, using JSON lines with `"v":1`:
+Planned forward-compatible extension over the same endpoint, using JSON lines with `"v":1`:
 
 ```json
 {"v":1,"cmd":"hold","id":"opencode","ttl":300,"reason":"agent run"}
@@ -45,6 +52,5 @@ Arbiter rules:
 - `ttl` (seconds) expires a lease automatically if a connector crashes.
 - `release` removes only the lease with the given `id`.
 - `status` returns active `id`s, the manual state, and the combined verdict.
-- The pipe name is scoped to the current user SID, so there is no leakage between user accounts.
 
-Possible attachment points: agent harnesses (OpenCode, T3 Code) via start/finish hooks, JetBrains IDEs via build/test events with an `id` such as `idea:<project>`, or any script via `pc`. This is a design target, not an implemented API; adding JSON lines and leases is an additive change inside `TrayContext.Handle` with no transport change.
+Possible attachment points: agent harnesses (OpenCode, T3 Code) via start/finish hooks, JetBrains IDEs via build/test events with an `id` such as `idea:<project>`, or any script via `pc`. This is a design target, not an implemented API; adding leases is intended to remain additive without changing the transport.

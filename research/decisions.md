@@ -25,8 +25,8 @@ NoSleep's tray is more convenient (one click, theme-aware icon, watched-app auto
 
 ## Chosen design
 
-- **CLI-first**: one C# executable split into small focused files (`src/Program.cs`, `src/TimeSpec.cs`, `src/TrayApp.cs`, `src/Icons.cs`, `src/Loc.cs`, `src/Native.cs`, `src/Pipe.cs`), C# 5, .NET Framework 4.8, `System.Drawing` + `System.Windows.Forms`; zero external packages. Strings live in embedded `src/lang/*.json`, parsed by a small flat-JSON reader in `Loc`.
-- Sleep hold via `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED[, ES_DISPLAY_REQUIRED])` on a dedicated thread that also clears it with `ES_CONTINUOUS`.
+- **CLI-first**: one C# codebase built against the built-in .NET Framework 4.8 with no external packages, producing a GUI tray executable and a console CLI executable; UI strings live in embedded `src/lang/*.json`.
+- Sleep hold uses a Windows execution-state request owned by one dedicated thread, which also releases it on every cancellation path.
 - Sleep/hibernate via `SetSuspendState` (`powrprof.dll`); shutdown/restart via `shutdown.exe`.
 - IPC via a named pipe `Local\Pcoffee_<SID>` with plain-text lines; the client connects to the existing tray process, so the PID never changes.
 - Tray icon is drawn at runtime (`Bitmap` + `GetHicon`); no third-party image assets.
