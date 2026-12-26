@@ -183,6 +183,16 @@ namespace Pcoffee.Tests
             return null;
         }
 
+        private static TrackBar FindSlider(TimePickerForm form)
+        {
+            foreach (Control c in form.Controls)
+            {
+                TrackBar bar = c as TrackBar;
+                if (bar != null) return bar;
+            }
+            return null;
+        }
+
         private static void Click(Button button)
         {
             MethodInfo onClick = typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -250,6 +260,54 @@ namespace Pcoffee.Tests
                 Check("picker: +10 min button", form.DurationMinutes == 110);
                 if (preset != null) Click(preset);
                 Check("picker: 2 hours preset", form.DurationMinutes == 120);
+            }
+            using (var form = new TimePickerForm("t", "Hours", "Minutes", true,
+                new DateTime(2026, 12, 26, 21, 50, 0), 60, true, "Remember last value", true))
+            {
+                TrackBar slider = FindSlider(form);
+                Check("picker: unified dialog starts in absolute mode",
+                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
+                Check("picker: absolute slider starts near future, not at day end",
+                    slider != null && slider.Maximum == 143 && slider.Value == 5);
+                slider.Value = 0;
+                Check("picker: absolute slider left reaches next ten-minute mark",
+                    form.ClockTime == new DateTime(2026, 12, 26, 22, 0, 0));
+                slider.Value = 11;
+                DateTime at2350 = form.ClockTime;
+                Check("picker: absolute slider moves forward monotonically",
+                    at2350 == new DateTime(2026, 12, 26, 23, 50, 0) &&
+                    at2350 > new DateTime(2026, 12, 26, 22, 0, 0));
+                slider.Value = 143;
+                Check("picker: absolute slider covers the next 24 hours",
+                    form.ClockTime == new DateTime(2026, 12, 27, 21, 50, 0));
+                slider.Value = 0;
+                Button minus = FindButton(form, "-10 min");
+                if (minus != null) Click(minus);
+                Check("picker: absolute step left cannot jump to tomorrow",
+                    slider.Value == 0 && form.ClockTime == new DateTime(2026, 12, 26, 22, 0, 0));
+                int absoluteHeight = form.ClientSize.Height;
+                Button toRelative = FindButton(form, "In");
+                Check("picker: mode switch buttons exist", toRelative != null && FindButton(form, "At") != null);
+                if (toRelative != null) Click(toRelative);
+                Check("picker: switching absolute to relative keeps the moment",
+                    form.IsRelative && form.DurationMinutes == 10);
+                Check("picker: relative layout is taller with presets and remember",
+                    form.ClientSize.Height > absoluteHeight);
+                Button toAbsolute = FindButton(form, "At");
+                if (toAbsolute != null) Click(toAbsolute);
+                Check("picker: switching back restores absolute moment",
+                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 22, 0, 0));
+            }
+            using (var form = new TimePickerForm("t", "Hours", "Minutes", false, now, 90, true, "Remember", true))
+            {
+                Button toAbsolute = FindButton(form, "At");
+                if (toAbsolute != null) Click(toAbsolute);
+                Check("picker: relative 90 min switches to clock time",
+                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 11, 40, 0));
+                Button toRelative = FindButton(form, "In");
+                if (toRelative != null) Click(toRelative);
+                Check("picker: clock time switches back to rounded duration",
+                    form.IsRelative && form.DurationMinutes == 90);
             }
             using (var form = new TimePickerForm("t", "Hours", "Minutes", false, now, 60, false, "Remember", true))
             {

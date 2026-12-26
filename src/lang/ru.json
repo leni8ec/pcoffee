@@ -58,6 +58,8 @@
   "themeSet": "тема",
   "statusOffLine": " pcoffee ☕OFF (обычный режим сна)",
   "statusOnLine": " pcoffee ☕ON",
+  "modeIn": "Через",
+  "modeAt": "В",
   "ok": "ОК",
   "cancel": "Отмена",
   "stepMinus": "-10 мин",

@@ -58,6 +58,8 @@
   "themeSet": "theme",
   "statusOffLine": " pcoffee ☕OFF (normal sleep)",
   "statusOnLine": " pcoffee ☕ON",
+  "modeIn": "In",
+  "modeAt": "At",
   "ok": "OK",
   "cancel": "Cancel",
   "stepMinus": "-10 min",
