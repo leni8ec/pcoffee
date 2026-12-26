@@ -5,6 +5,7 @@ research/internal/
 # Build artifacts
 bin/
 obj/
+.cache/
 *.exe
 *.dll
 *.pdb
