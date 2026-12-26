@@ -24,7 +24,7 @@ No single ready-made tool gives you a clickable tray icon, remote CLI control of
 - Up to three timers can run at once; conflicting ones are cancelled automatically so they never overlap.
 
 **Easy time entry**
-- Dark popup with hour and minute controls, a slider, and an option to remember the last value.
+- Dark popup with direct hour/minute entry, a 10-minute slider and step buttons, quick duration presets, a live result preview, and an option to remember the last value.
 
 **CLI and network**
 - CLI controls the running tray directly, without restarting it or killing processes.

@@ -39,10 +39,11 @@ Normative rules for presentation: ordering, captions, formatting, menu layout, d
 
 ## Time picker dialog
 
-- Dark palette: background `#202020`, text `#F0F0F0`, input `#303030`, OK accent `#A97145`, Cancel `#373737`.
-- Size 340×240 with the remember checkbox, 340×210 without; 20 px margins; fields 130×28; slider 300×44.
-- Slider: 10-minute steps, range 0..144 (24 hours), `TickFrequency = 6`.
-- Dialog interaction rules (auto-advance, rounding, remember checkbox) are part of behavior in [behavior.md](behavior.md).
+- Dark palette: background `#202020`, text `#F0F0F0`, muted text `#B8B8B8`, input `#303030`, preview card `#2A2A2A` with border `#3E3E3E`, OK accent `#A97145` (hover `#B87D50`, pressed `#8E5D3A`), Cancel `#373737` (hover `#424242`, pressed `#262626`).
+- Logical width 360 px with dynamic height (~242–312 px depending on the relative presets and remember checkbox); 24 px side margins; layout dimensions scale once from the screen DPI.
+- Large centered Hours/Minutes fields (132 px wide, 18 pt bold), a two-line preview card, a slider with hidden ticks flanked by `-10 min` / `+10 min` buttons, relative preset chips, optional remember checkbox, and right-aligned OK/Cancel buttons.
+- Slider: 10-minute steps; relative range 0..144 (24 hours); absolute range 0..143 (00:00..23:50).
+- Dialog interaction rules (auto-advance, rounding, preview, remember checkbox) are part of behavior in [behavior.md](behavior.md).
 
 ## Text and localization conventions
 
