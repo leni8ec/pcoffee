@@ -428,16 +428,16 @@ namespace Pcoffee
         private void CheckDueTimers()
         {
             DateTime now = DateTime.Now;
-            if (_sleepAt != DateTime.MinValue && now >= _sleepAt)
+            if (TimerRules.IsDue(_sleepAt, now))
             {
                 ApplyState(false, DateTime.MinValue, _wakeAt, DateTime.MinValue);
                 _flagsApplied.WaitOne(500);
                 Native.SetSuspendState(false, true, false);
                 return;
             }
-            if (_awake && _holdUntil != DateTime.MinValue && now >= _holdUntil)
+            if (_awake && TimerRules.IsDue(_holdUntil, now))
                 ApplyState(false, DateTime.MinValue, _wakeAt, _sleepAt);
-            if (_wakeAt != DateTime.MinValue && now >= _wakeAt)
+            if (TimerRules.IsDue(_wakeAt, now))
                 ApplyState(_awake, _holdUntil, DateTime.MinValue, _sleepAt);
         }
 
@@ -540,26 +540,26 @@ namespace Pcoffee
         // New timer wins: cancel any existing timer whose window overlaps it.
         private string SetHoldTimer(DateTime until)
         {
-            DateTime sleep = (_sleepAt == DateTime.MinValue || _sleepAt > until) ? _sleepAt : DateTime.MinValue;
+            DateTime sleep = TimerRules.KeepSleepAfterHold(_sleepAt, until) ? _sleepAt : DateTime.MinValue;
             DateTime wake = _wakeAt;
-            if (_wakeAt != DateTime.MinValue && _wakeAt >= until && WakeTimer.Clear())
+            if (!TimerRules.KeepWakeAfterHold(_wakeAt, until) && WakeTimer.Clear())
                 wake = DateTime.MinValue;
             return ApplyState(true, until, wake, sleep);
         }
 
         private string SetSleepTimer(DateTime at)
         {
-            bool keepHold = _awake && _holdUntil != DateTime.MinValue && at > _holdUntil;
+            bool keepHold = _awake && TimerRules.KeepHoldAfterSleep(_holdUntil, at);
             DateTime wake = _wakeAt;
-            if (_wakeAt != DateTime.MinValue && _wakeAt < at && WakeTimer.Clear())
+            if (!TimerRules.KeepWakeAfterSleep(_wakeAt, at) && WakeTimer.Clear())
                 wake = DateTime.MinValue;
             return ApplyState(keepHold, keepHold ? _holdUntil : DateTime.MinValue, wake, at);
         }
 
         private string SetWakeTimer(DateTime at)
         {
-            bool keepHold = _awake && _holdUntil != DateTime.MinValue && _holdUntil > at;
-            DateTime sleep = (_sleepAt == DateTime.MinValue || _sleepAt < at) ? _sleepAt : DateTime.MinValue;
+            bool keepHold = _awake && TimerRules.KeepHoldAfterWake(_holdUntil, at);
+            DateTime sleep = TimerRules.KeepSleepAfterWake(_sleepAt, at) ? _sleepAt : DateTime.MinValue;
             return ApplyState(keepHold, keepHold ? _holdUntil : DateTime.MinValue, at, sleep);
         }
 
@@ -568,20 +568,11 @@ namespace Pcoffee
             int sep = command.IndexOf(':');
             if (sep < 0) return verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes");
             string value = command.Substring(sep + 1);
-            string[] prefixes = { "at:", "after:", "until:", "for:" };
-            foreach (string prefix in prefixes)
-            {
-                if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    value = value.Substring(prefix.Length);
-                    break;
-                }
-            }
             DateTime now = DateTime.Now;
             bool absolute;
             int minutes;
             DateTime clock;
-            if (!TimeSpec.TryParse(value, now, out absolute, out minutes, out clock))
+            if (!TimeSpec.TryParsePrefixed(value, now, out absolute, out minutes, out clock))
                 return verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes");
             DateTime target = absolute ? clock : now.AddMinutes(minutes);
             return verb == "hold" ? SetHoldTimer(target) : SetSleepTimer(target);

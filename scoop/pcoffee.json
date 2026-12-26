@@ -10,8 +10,8 @@
         }
     },
     "bin": [
-        ["pcoffee.exe", "pc.exe"],
-        "pcoffee.exe"
+        "pcoffee.exe",
+        "pc.exe"
     ],
     "shortcuts": [
         [

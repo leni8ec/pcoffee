@@ -38,12 +38,12 @@ Windows 10/11, no extra dependencies to install.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
-.\bin\pcoffee.exe install
-pc hold 90
-pc st
+.\bin\pc.exe install
+.\bin\pc.exe hold 90
+.\bin\pc.exe st
 ```
 
-Double-clicking `bin\pcoffee.exe` starts the tray. Both `pc` and `pcoffee` run the same program. Running `pc` with no arguments prints quick help.
+Double-clicking `bin\pcoffee.exe` starts the tray without a console window. `bin\pc.exe` is the console CLI built from the same source; `install` adds `bin` to your user `PATH`, so `pc hold 90` works in new terminals. Running `pc` with no arguments prints quick help.
 
 ## Commands
 

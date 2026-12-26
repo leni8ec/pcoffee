@@ -5,6 +5,26 @@ namespace Pcoffee
     internal static class TimeSpec
     {
         private static readonly char[] ClockSeparators = { '.', '-', ':' };
+        private static readonly string[] TimePrefixes = { "at:", "after:", "until:", "for:" };
+
+        // Relative duration ("90") or absolute clock time ("22:50", "22.50", "22-50"),
+        // optionally prefixed by at/after/until/for.
+        public static bool TryParsePrefixed(string text, DateTime now, out bool absolute, out int minutes, out DateTime clock)
+        {
+            absolute = false;
+            minutes = 0;
+            clock = DateTime.MinValue;
+            string value = (text ?? "").Trim();
+            foreach (string prefix in TimePrefixes)
+            {
+                if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = value.Substring(prefix.Length);
+                    break;
+                }
+            }
+            return TryParse(value, now, out absolute, out minutes, out clock);
+        }
 
         // Relative duration ("90") or absolute clock time ("22:50", "22.50", "22-50").
         public static bool TryParse(string text, DateTime now, out bool absolute, out int minutes, out DateTime clock)

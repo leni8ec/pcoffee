@@ -2,12 +2,12 @@
 # Mac wrapper for pcoffee: Windows sleep control and Wake-on-LAN.
 # Configure via environment (or a local file you source), never hardcode host addresses here:
 #   WIN_HOST=user@<pc-host>         SSH target on Windows
-#   WIN_PC='C:\path\to\pcoffee.exe' path to pcoffee.exe on the Windows host
+#   WIN_PC='C:\path\to\pc.exe'     path to pc.exe on the Windows host
 #   HUB_HOST=<always-on-lan-node>   SSH alias of a node on the same LAN
 #   WAKE_PY=<path/to/wake.py>       defaults to wake.py next to this script
 
 WIN_HOST="${WIN_HOST:?set WIN_HOST (e.g. user@pc-host)}"
-WIN_PC="${WIN_PC:?set WIN_PC (Windows path to pcoffee.exe)}"
+WIN_PC="${WIN_PC:?set WIN_PC (Windows path to pc.exe)}"
 HUB_HOST="${HUB_HOST:?set HUB_HOST (always-on LAN node)}"
 WAKE_PY="${WAKE_PY:-$(dirname "$0")/wake.py}"
 

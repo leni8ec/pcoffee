@@ -44,11 +44,20 @@ namespace Pcoffee
             Application.Run(new TrayContext(Pipe.Name()));
         }
 
+        private static string TrayProgram()
+        {
+            string exe = Application.ExecutablePath;
+            string dir = Path.GetDirectoryName(exe);
+            if (string.IsNullOrEmpty(dir)) return exe;
+            string tray = Path.Combine(dir, "pcoffee.exe");
+            return File.Exists(tray) ? tray : exe;
+        }
+
         private static bool StartTray()
         {
             var start = new ProcessStartInfo
             {
-                FileName = Application.ExecutablePath,
+                FileName = TrayProgram(),
                 Arguments = "--tray",
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -64,15 +73,6 @@ namespace Pcoffee
             return false;
         }
 
-        private static string StripTimePrefix(string value)
-        {
-            string[] prefixes = { "at:", "after:", "until:", "for:" };
-            foreach (string prefix in prefixes)
-                if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    return value.Substring(prefix.Length);
-            return value;
-        }
-
         private static bool TryParseWakeTime(string text, out DateTime when)
         {
             DateTime now = DateTime.Now;
@@ -80,7 +80,7 @@ namespace Pcoffee
             int minutes;
             DateTime clock;
             when = DateTime.MinValue;
-            if (!TimeSpec.TryParse(text, now, out absolute, out minutes, out clock)) return false;
+            if (!TimeSpec.TryParsePrefixed(text, now, out absolute, out minutes, out clock)) return false;
             when = TimeSpec.TruncateToMinute(absolute ? clock : now.AddMinutes(minutes));
             return true;
         }
@@ -105,7 +105,7 @@ namespace Pcoffee
                 return;
             }
             DateTime when;
-            if (!TryParseWakeTime(StripTimePrefix(Join(args, 1)), out when))
+            if (!TryParseWakeTime(Join(args, 1), out when))
             {
                 Console.Error.WriteLine(Loc.T("errSchedule"));
                 Environment.ExitCode = 1;
@@ -240,14 +240,30 @@ namespace Pcoffee
             return result.Distinct();
         }
 
+        private const uint AttachParentProcess = 0xFFFFFFFF;
+
+        private static void AttachParentConsole()
+        {
+            Native.AttachConsole(AttachParentProcess);
+            try { Console.OutputEncoding = new UTF8Encoding(false); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
+#if PC_CLI
             Console.OutputEncoding = new UTF8Encoding(false);
+            bool cliFlag = true;
+#else
+            bool trayMode = args.Length == 0 || args[0] == "--tray";
+            if (!trayMode) AttachParentConsole();
+            bool cliFlag = args.Length > 0 && args[0] == "--cli";
+#endif
             Loc.Init();
 
-            bool cliFlag = args.Length > 0 && args[0] == "--cli";
-            if (cliFlag)
+            if (args.Length > 0 && args[0] == "--cli")
             {
                 string[] shifted = new string[args.Length - 1];
                 Array.Copy(args, 1, shifted, 0, shifted.Length);

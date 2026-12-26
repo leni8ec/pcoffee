@@ -5,7 +5,8 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "Compiler not found: $csc" }
 $binDir = Join-Path $root 'bin'
 New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-$out = Join-Path $binDir 'pcoffee.exe'
+$guiOut = Join-Path $binDir 'pcoffee.exe'
+$cliOut = Join-Path $binDir 'pc.exe'
 $manifest = Join-Path $root 'src\app.manifest'
 
 $sources = @(Get-ChildItem (Join-Path $root 'src\*.cs') | ForEach-Object { $_.FullName })
@@ -15,15 +16,20 @@ $languages = @(Get-ChildItem (Join-Path $root 'src\lang\*.json') | ForEach-Objec
 $icons = @(Get-ChildItem (Join-Path $root 'src\Icons\*.png') | ForEach-Object {
     '/resource:' + $_.FullName + ',icon.' + $_.BaseName + '.png'
 })
-$argsList = @('/nologo', '/target:exe', "/out:$out", "/win32manifest:$manifest",
-              '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll') +
-            $languages + $icons + $sources
-& $csc @argsList
+$common = @('/nologo', "/win32manifest:$manifest",
+            '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll') +
+          $languages + $icons + $sources
+
+& $csc (@('/target:winexe', "/out:$guiOut") + $common)
 if ($LASTEXITCODE -ne 0) { throw "Build failed (exit code $LASTEXITCODE)" }
 
-# Local alias shim; Scoop creates the same alias from the manifest at install time.
-$shim = Join-Path $binDir 'pc.cmd'
-[System.IO.File]::WriteAllText($shim, '@echo off' + [Environment]::NewLine + '"%~dp0pcoffee.exe" --cli %*' + [Environment]::NewLine, [System.Text.Encoding]::ASCII)
-Write-Output "Built: $out"
+& $csc (@('/target:exe', '/define:PC_CLI', "/out:$cliOut") + $common)
+if ($LASTEXITCODE -ne 0) { throw "Build failed (exit code $LASTEXITCODE)" }
+
+# Remove the legacy batch shim now that pc.exe is a real console executable.
+$staleShim = Join-Path $binDir 'pc.cmd'
+if (Test-Path $staleShim) { Remove-Item -Force $staleShim }
+
+Write-Output "Built: $guiOut"
+Write-Output "Built: $cliOut"
 Write-Output "Sources: $($sources.Count), languages: $($languages.Count), icons: $($icons.Count)"
-Write-Output "Alias shim: $shim"
