@@ -22,12 +22,11 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 
 ## Time picker dialog
 
-- Dark, compact dialog for entering a custom absolute clock time or relative duration.
-- Direct Hours/Minutes entry is the primary action, with a slider, `-10 min` / `+10 min` step buttons, quick relative presets, and a live preview of the resulting time or duration. Relative pickers include an optional remember checkbox; exact placement, sizing, and palette belong to the dialog implementation.
+- One dark, compact dialog for both relative duration and absolute clock time, with a two-option mode switch at the top. Relative mode adds quick presets and the remember checkbox; clock mode hides them and stays shorter.
+- Direct Hours/Minutes entry is the primary action, with a single-line live preview, a slider flanked by `-10 min` / `+10 min` buttons, and compact action buttons. Exact placement, sizing, and palette belong to the dialog implementation.
 - Layout scales for the display DPI, keeps Russian labels unclipped, and supports keyboard-only use.
 
 ## Text and localization conventions
 
-- All user-visible strings come from `src/lang/<code>.json`; no hardcoded UI strings in code. Each language file must contain the same keys, with `description` and `help` last.
-- English is the default documentation and string language; Russian is provided. Documentation is written in English.
-- Visual assets and their licenses are covered in [icons.md](icons.md).
+- The project rules in [AGENTS.md](../AGENTS.md) own language resource and documentation-language requirements; string keys and formatting live in `src/lang/*.json`.
+- Visual assets and their provenance are covered in [icons.md](icons.md).

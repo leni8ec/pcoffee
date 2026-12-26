@@ -2,8 +2,7 @@
 
 ## Requirements
 
-- Windows 10/11 with the built-in .NET Framework 4.8 compiler.
-- No NuGet packages, SDK, or Visual Studio.
+- Windows 10/11 with the built-in .NET Framework 4.8 compiler. Dependency and tooling constraints are in [AGENTS.md](../AGENTS.md).
 
 ## Build
 

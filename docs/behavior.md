@@ -37,12 +37,13 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 
 ## Time picker interaction
 
+- One dialog handles both relative duration ("In") and absolute clock time ("At"); the menu item preselects the mode, and a switch inside the dialog changes it. Switching preserves the intended moment: duration becomes the clock time now + duration, and clock time becomes the rounded duration until that moment.
 - Direct entry in the Hours/Minutes fields selects the current value on focus; two typed hour digits move focus to minutes; Enter submits and Esc cancels.
-- The slider and `-10 min` / `+10 min` buttons step by 10 minutes. Relative pickers also offer `30 min`, `1 hour`, `2 hours`, and `3 hours` presets.
-- A live preview shows the resulting clock time or duration.
 - Values snap to the nearest 10 minutes. Clock times stay within one day and roll to tomorrow when the chosen time has already passed; relative durations clamp to 0..24 hours.
-- Exact pickers start at now + 1 hour rounded to the nearest 10 minutes. Relative pickers use the remembered value if remembering is enabled, otherwise the default (90 min for hold, 60 min for sleep/awake).
-- The "Remember last value" checkbox is checked by default in relative pickers; submitting with it checked stores that timer's duration, and unchecking it deletes the stored duration.
+- The slider and `-10 min` / `+10 min` buttons step by 10 minutes. In relative mode the slider spans 0..24 hours. In clock mode it spans the next 24 hours starting from the next upcoming 10-minute mark: moving left moves the moment earlier and stops there instead of jumping to tomorrow, and stepping never escapes the window. Quick `30 min`, `1 hour`, `2 hours`, and `3 hours` presets appear in relative mode only.
+- A live preview shows the resulting clock time and relative offset or duration on one line.
+- Opening in clock mode starts at now + 1 hour rounded to the nearest 10 minutes. Opening in relative mode uses the remembered value if remembering is enabled, otherwise the default (90 min for hold, 60 min for sleep/awake).
+- The "Remember last value" checkbox appears in relative mode and is checked by default; submitting a relative value with it checked stores that timer's duration, and unchecking it deletes the stored duration.
 
 ## Persistence
 

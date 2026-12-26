@@ -4,12 +4,13 @@ What pcoffee is, which boundaries it keeps, and what future extensions may rely 
 
 ## Intent
 
-- Ship a small dependency-free distribution with a GUI tray executable and a console CLI executable built from the same sources; no background service, no elevation for normal use, no forced termination of other processes.
-- Double-clicking the tray executable opens the tray without a console window; CLI commands run synchronously in terminals, pipes, and SSH.
+Product intent: a small Windows tray utility and CLI that hold sleep, schedule sleep/wake, and send Wake-on-LAN locally or over SSH. Engineering constraints such as dependencies, elevation, and API usage are project rules in [AGENTS.md](../AGENTS.md).
+
+- Provide GUI and console executables from the same sources: double-clicking the tray executable opens the tray without a console window, while CLI commands run synchronously in terminals, pipes, and SSH.
 - The CLI starts the companion tray executable when needed; both share the same control endpoint and user state.
 - Keep control CLI-first: the tray is a view and a quick toggle over the same state, with no GUI-only state transitions.
 - Support local use, remote control over SSH, and Wake-on-LAN from another LAN host.
-- Keep state scoped to the current Windows user; other accounts must not control or observe it.
+- Keep state scoped to the Windows user; other accounts must not control or observe it.
 
 ## Responsibilities
 
