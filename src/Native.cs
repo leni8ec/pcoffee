@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 
 namespace Pcoffee
@@ -17,5 +18,9 @@ namespace Pcoffee
             [MarshalAs(UnmanagedType.Bool)] bool hibernate,
             [MarshalAs(UnmanagedType.Bool)] bool forceCritical,
             [MarshalAs(UnmanagedType.Bool)] bool disableWakeEvent);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool DestroyIcon(IntPtr hIcon);
     }
 }

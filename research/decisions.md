@@ -25,8 +25,8 @@ NoSleep's tray is more convenient (one click, theme-aware icon, watched-app auto
 
 ## Chosen design
 
-- **CLI-first**: one C# executable split into small focused files (`src/Program.cs`, `src/TrayApp.cs`, `src/Icons.cs`, `src/Loc.cs`, `src/Native.cs`, `src/Pipe.cs`), C# 5, .NET Framework 4.8, `System.Drawing` + `System.Windows.Forms` + built-in `System.Web.Extensions` for JSON; zero external packages. Strings live in embedded `src/lang/*.json`.
-- Sleep hold via `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED[, ES_DISPLAY_REQUIRED])` on a dedicated thread; release via `ES_CONTINUOUS`.
+- **CLI-first**: one C# executable split into small focused files (`src/Program.cs`, `src/TimeSpec.cs`, `src/TrayApp.cs`, `src/Icons.cs`, `src/Loc.cs`, `src/Native.cs`, `src/Pipe.cs`), C# 5, .NET Framework 4.8, `System.Drawing` + `System.Windows.Forms`; zero external packages. Strings live in embedded `src/lang/*.json`, parsed by a small flat-JSON reader in `Loc`.
+- Sleep hold via `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED[, ES_DISPLAY_REQUIRED])` on a dedicated thread that also clears it with `ES_CONTINUOUS`.
 - Sleep/hibernate via `SetSuspendState` (`powrprof.dll`); shutdown/restart via `shutdown.exe`.
 - IPC via a named pipe `Local\Pcoffee_<SID>` with plain-text lines; the client connects to the existing tray process, so the PID never changes.
 - Tray icon is drawn at runtime (`Bitmap` + `GetHicon`); no third-party image assets.
@@ -37,7 +37,7 @@ NoSleep's tray is more convenient (one click, theme-aware icon, watched-app auto
 - MIT license with `LICENSE` and copyright header in `src/`.
 - Original code and icon; no source or assets copied from Zhorn Caffeine, NoSleep, StewardFurnace, PowerToys, or gershnik/keep-awake.
 - Only documented public Win32 APIs; no elevation, services, scheduled tasks, or forced termination of other processes.
-- Documentation in English; local host identifiers and secrets kept only in gitignored `research/internal/`.
+- Documentation in English; local host identifiers and secrets kept only in gitignored `internal/` or `research/internal/`.
 
 ## Safety rules for tests
 

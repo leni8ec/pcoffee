@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Security.Principal;
 using System.Text;
@@ -22,6 +23,7 @@ namespace Pcoffee
         {
             error = null;
             if (!IsAdmin()) { error = Loc.T("errAdmin"); return false; }
+            when = TimeSpec.TruncateToMinute(when);
             string dir = Loc.ConfigDir();
             Directory.CreateDirectory(dir);
             string xmlPath = Path.Combine(dir, "wake-task.xml");
@@ -29,7 +31,8 @@ namespace Pcoffee
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
                 "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n" +
                 "  <RegistrationInfo><Description>pcoffee wake timer</Description></RegistrationInfo>\n" +
-                "  <Triggers><TimeTrigger><StartBoundary>" + when.ToString("yyyy-MM-ddTHH:mm:00") +
+                "  <Triggers><TimeTrigger><StartBoundary>" +
+                when.ToString("yyyy-MM-ddTHH:mm:00", CultureInfo.InvariantCulture) +
                 "</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>\n" +
                 "  <Principals><Principal id=\"Author\"><LogonType>InteractiveToken</LogonType>" +
                 "<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\n" +
@@ -47,16 +50,19 @@ namespace Pcoffee
             try
             {
                 int code = Run("schtasks.exe", "/Create /TN " + TaskName + " /XML \"" + xmlPath + "\" /F");
-                if (code != 0) { error = "schtasks /Create failed (" + code + ")"; return false; }
+                if (code != 0) { error = Loc.T("errSchtasks", code); return false; }
                 return true;
             }
             finally { try { File.Delete(xmlPath); } catch (IOException) { } }
         }
 
-        public static void Clear()
+        // True when the task is known to be absent afterwards. Deleting needs admin rights;
+        // a non-admin caller can only report whether the task is gone already.
+        public static bool Clear()
         {
-            if (!IsAdmin()) return;
-            Run("schtasks.exe", "/Delete /TN " + TaskName + " /F");
+            if (IsAdmin() && Run("schtasks.exe", "/Delete /TN " + TaskName + " /F") == 0)
+                return true;
+            return Run("schtasks.exe", "/Query /TN " + TaskName) != 0;
         }
 
         private static int Run(string file, string arguments)

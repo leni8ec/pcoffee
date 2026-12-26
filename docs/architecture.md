@@ -9,10 +9,11 @@ CLI-first: one executable, no background service, no elevation for normal operat
 ## Components
 
 - `src/Program.cs` - entry point, CLI argument handling, help, power commands, Wake-on-LAN packet construction and broadcast discovery.
+- `src/TimeSpec.cs` - relative-duration and clock-time parsing shared by CLI and tray.
 - `src/TrayApp.cs` - `TrayContext` (ApplicationContext): state fields, transition logic, `HoldLoop`, context menu, named-pipe server.
 - `src/Icons.cs` - tray icon rendering; see [icons.md](icons.md).
 - `src/TimePickerForm.cs` - WinForms dialog for entering hours and minutes; see [style.md](style.md).
-- `src/Loc.cs` - localization loader for embedded `src/lang/*.json` and key-value settings persistence.
+- `src/Loc.cs` - localization loader for embedded `src/lang/*.json` (flat JSON string maps) and key-value settings persistence.
 - `src/Native.cs` - Win32 P/Invoke (`SetThreadExecutionState`, `SetSuspendState`).
 - `src/Pipe.cs` - pipe name and client helper.
 - `src/WakeTimer.cs` - admin-only Task Scheduler wake timer (`WakeToRun=true`).
@@ -20,9 +21,9 @@ CLI-first: one executable, no background service, no elevation for normal operat
 
 ## State and mechanisms
 
-`TrayContext` holds `_awake`, `_holdUntil`, `_wakeAt`, `_sleepAt`, and `_displayOn`. `ApplyState` validates and commits a transition; `HoldLoop` ticks each second to fire due timers and refreshes the required state.
+`TrayContext` holds `_awake`, `_holdUntil`, `_wakeAt`, `_sleepAt`, and `_displayOn`. State changes and UI updates run on the WinForms UI thread: pipe commands are marshaled with `Control.Invoke`, and `HoldLoop` posts due-timer checks with `BeginInvoke`. `ApplyState` commits a transition and signals the hold thread.
 
-Sleep hold is a thread calling `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED[, ES_DISPLAY_REQUIRED])`; release calls `ES_CONTINUOUS`. Sleep and hibernate call `SetSuspendState` from `powrprof.dll`. Wake-on-LAN is a 102-byte UDP port 9 magic packet to broadcasts derived from local network interfaces (plus limited broadcast `255.255.255.255`).
+Sleep hold is owned by the dedicated `HoldLoop` thread, which calls `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED[, ES_DISPLAY_REQUIRED])` while awake and `ES_CONTINUOUS` otherwise; no other thread calls `SetThreadExecutionState`. Sleep and hibernate call `SetSuspendState` from `powrprof.dll`. Wake-on-LAN is a 102-byte UDP port 9 magic packet to broadcasts derived from local network interfaces (plus limited broadcast `255.255.255.255`).
 
 IPC is a one-request / one-reply line over the named pipe; replies may be multiline and are read until EOF. Adding a language means adding `src/lang/<code>.json` with the same keys as `en.json`; `scripts/build.ps1` embeds all files automatically.
 

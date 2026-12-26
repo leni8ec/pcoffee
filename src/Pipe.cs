@@ -15,9 +15,14 @@ namespace Pcoffee
 
         public static string Send(string command)
         {
+            return Send(command, 800);
+        }
+
+        public static string Send(string command, int timeoutMs)
+        {
             using (var client = new NamedPipeClientStream(".", Name(), PipeDirection.InOut))
             {
-                client.Connect(800);
+                client.Connect(timeoutMs);
                 var writer = new StreamWriter(client, new UTF8Encoding(false), 256, true);
                 var reader = new StreamReader(client, Encoding.UTF8, false, 256, true);
                 writer.WriteLine(command);

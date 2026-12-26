@@ -1,6 +1,6 @@
 # Research
 
-Public, source-checked research tracked by git. Host-specific measurements, IP/MAC addresses, SSH keys, and VPN details live in `research/internal/`, which is excluded via `.gitignore`.
+Public, source-checked research tracked by git. Host-specific measurements, IP/MAC addresses, SSH keys, and VPN details live in `research/internal/` or root `internal/`, both excluded via `.gitignore`.
 
 - [candidates.md](candidates.md) - analogous tools, verified CLI/IPC behavior, pros and cons, licenses, activity.
 - [remote-power.md](remote-power.md) - general Wake-on-LAN, sleep-state, and SSH constraints.

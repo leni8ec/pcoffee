@@ -8,7 +8,7 @@ Up to three timers can exist at once, one per type, in order **hold**, **sleep**
 
 - **hold** - keeps Windows awake from now until a chosen time (`hold 90`, `hold until 22:50`) or indefinitely (`hold`). `hold reset` cancels the hold timer; `release` releases the hold and cancels all timers.
 - **sleep** - suspends Windows at a chosen time (`sleep 60`, `sleep at 22:50`) or immediately (`sleep now`). `sleep reset` cancels the sleep timer. Uses S3 sleep.
-- **awake** - wakes the PC from sleep at a chosen time (`awake 60`, `awake 22:50`) using a Windows wake timer (one-shot Task Scheduler task with `WakeToRun=true`). Requires administrator rights; without them menu items are disabled with `(require admin)` and the CLI prints `awake requires administrator rights: run pcoffee as admin.`. Works from S3/S4 sleep when Wake Timers are enabled in BIOS/OS; cannot wake from full shutdown (S5). `awake reset` removes the task.
+- **awake** - wakes the PC from sleep at a chosen time (`awake 60`, `awake 22:50`) using a Windows wake timer (one-shot Task Scheduler task with `WakeToRun=true`). Requires administrator rights; without them menu items are disabled with `(require admin)` and the CLI prints `awake requires administrator rights: run pcoffee as admin.`. Works from S3/S4 sleep when Wake Timers are enabled in BIOS/OS; cannot wake from full shutdown (S5). `awake reset` removes the task. Deleting an armed wake task also requires administrator rights: a non-admin `release` or tray click cancels hold and sleep timers but leaves the wake timer armed and visible in status; use `awake reset` from an elevated CLI.
 
 ## Time syntax
 
@@ -24,7 +24,7 @@ A new timer of the same type replaces the previous one. A new timer also cancels
 
 - setting **sleep** cancels **hold** if sleep is due before or at hold end, and cancels **awake** if that wake is earlier than sleep;
 - setting **hold** cancels **sleep** if sleep is due before or at hold end, and cancels **awake** if that wake is not earlier than hold end;
-- setting **awake** cancels **hold** if hold ends not later than the wake time, and cancels **sleep** if sleep is due after the wake time.
+- setting **awake** cancels **hold** if hold ends not later than the wake time, and cancels **sleep** if sleep is due at or after the wake time.
 
 Example: `hold till 09:24` plus `sleep at 08:54` is a conflict; setting the sleep timer cancels the hold.
 
@@ -37,9 +37,11 @@ Example: `hold till 09:24` plus `sleep at 08:54` is a conflict; setting the slee
 
 ## Time picker interaction
 
-- Two typed digits in the hours field move focus to minutes; Enter submits.
-- Manual input is rounded to the nearest 10 minutes on submit and clamped to 0..24 hours; the slider steps by 10 minutes.
-- Exact pickers start at +1 hour from the current time. Relative pickers use the remembered value if remembering is enabled, otherwise the default (90 min for hold, 60 min for sleep/awake).
+- Direct entry in the Hours/Minutes fields selects the current value on focus; two typed hour digits move focus to minutes; Enter submits and Esc cancels.
+- The slider and `-10 min` / `+10 min` buttons step by 10 minutes. Relative pickers also offer `30 min`, `1 hour`, `2 hours`, and `3 hours` presets.
+- A live preview shows the resulting clock time or duration.
+- Values snap to the nearest 10 minutes. Clock times stay within one day and roll to tomorrow when the chosen time has already passed; relative durations clamp to 0..24 hours.
+- Exact pickers start at now + 1 hour rounded to the nearest 10 minutes. Relative pickers use the remembered value if remembering is enabled, otherwise the default (90 min for hold, 60 min for sleep/awake).
 - The "Remember last value" checkbox is checked by default; unchecking deletes the saved duration.
 
 ## Persistence

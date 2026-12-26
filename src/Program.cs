@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -30,7 +31,20 @@ namespace Pcoffee
             return string.Join(":", tail);
         }
 
-        private static void StartTray()
+        private static bool TrayRunning()
+        {
+            try { Pipe.Send("status", 250); return true; }
+            catch (Exception) { return false; }
+        }
+
+        private static void RunTrayOrNotify()
+        {
+            if (TrayRunning()) { Console.WriteLine(Loc.T("trayAlready")); return; }
+            Application.EnableVisualStyles();
+            Application.Run(new TrayContext(Pipe.Name()));
+        }
+
+        private static bool StartTray()
         {
             var start = new ProcessStartInfo
             {
@@ -41,62 +55,90 @@ namespace Pcoffee
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             Process.Start(start);
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 30; i++)
             {
+                try { Pipe.Send("status", 100); return true; }
+                catch (Exception) { }
                 Thread.Sleep(100);
-                try { Pipe.Send("status"); return; } catch { }
             }
+            return false;
         }
 
-        private static DateTime ParseTime(string value, out bool ok)
+        private static string StripTimePrefix(string value)
         {
-            ok = false;
-            value = value.Trim();
-            if (value.IndexOfAny(new[] { '.', '-', ':' }) >= 0)
-            {
-                string[] p = value.Split('.', '-', ':');
-                int hour, minute;
-                if (p.Length >= 2 && int.TryParse(p[0], out hour) && hour >= 0 && hour <= 23 &&
-                    int.TryParse(p[1], out minute) && minute >= 0 && minute <= 59)
-                {
-                    DateTime clock = DateTime.Today.AddHours(hour).AddMinutes(minute);
-                    if (clock <= DateTime.Now) clock = clock.AddDays(1);
-                    ok = true;
-                    return clock;
-                }
-                return DateTime.MinValue;
-            }
+            string[] prefixes = { "at:", "after:", "until:", "for:" };
+            foreach (string prefix in prefixes)
+                if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return value.Substring(prefix.Length);
+            return value;
+        }
+
+        private static bool TryParseWakeTime(string text, out DateTime when)
+        {
+            DateTime now = DateTime.Now;
+            bool absolute;
             int minutes;
-            if (int.TryParse(value, out minutes) && minutes > 0)
-            {
-                ok = true;
-                return DateTime.Now.AddMinutes(minutes);
-            }
-            return DateTime.MinValue;
+            DateTime clock;
+            when = DateTime.MinValue;
+            if (!TimeSpec.TryParse(text, now, out absolute, out minutes, out clock)) return false;
+            when = TimeSpec.TruncateToMinute(absolute ? clock : now.AddMinutes(minutes));
+            return true;
         }
 
         private static void Awake(string[] args)
         {
             if (args.Length >= 2 && args[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
             {
-                WakeTimer.Clear();
-                Console.WriteLine(Pipe.Send("awake_reset"));
+                if (!WakeTimer.IsAdmin() || !WakeTimer.Clear())
+                {
+                    Console.Error.WriteLine(Loc.T("errAdmin"));
+                    Environment.ExitCode = 1;
+                    return;
+                }
+                try { Console.WriteLine(Pipe.Send("awake_reset")); }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
+                    Console.Error.WriteLine(Loc.T("trayOff"));
+                    Environment.ExitCode = 1;
+                }
                 return;
             }
-            string value = Join(args, 1);
-            if (value.StartsWith("at:", StringComparison.OrdinalIgnoreCase) ||
-                value.StartsWith("after:", StringComparison.OrdinalIgnoreCase))
+            DateTime when;
+            if (!TryParseWakeTime(StripTimePrefix(Join(args, 1)), out when))
             {
-                int sep = value.IndexOf(':');
-                value = value.Substring(sep + 1);
+                Console.Error.WriteLine(Loc.T("errSchedule"));
+                Environment.ExitCode = 1;
+                return;
             }
-            bool ok;
-            DateTime when = ParseTime(value, out ok);
-            if (!ok) { Console.Error.WriteLine(Loc.T("errSchedule")); Environment.ExitCode = 1; return; }
-            if (!WakeTimer.IsAdmin()) { Console.Error.WriteLine(Loc.T("errAdmin")); Environment.ExitCode = 1; return; }
+            if (!WakeTimer.IsAdmin())
+            {
+                Console.Error.WriteLine(Loc.T("errAdmin"));
+                Environment.ExitCode = 1;
+                return;
+            }
             string error;
-            if (!WakeTimer.Set(when, out error)) { Console.Error.WriteLine(error); Environment.ExitCode = 1; return; }
-            Console.WriteLine(Pipe.Send("awake_set:" + when.Hour + ":" + when.Minute));
+            if (!WakeTimer.Set(when, out error))
+            {
+                Console.Error.WriteLine(error);
+                Environment.ExitCode = 1;
+                return;
+            }
+            string reply;
+            try
+            {
+                reply = Pipe.Send("awake_set:" + when.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture));
+            }
+            catch (Exception ex)
+            {
+                // Tray did not accept the timer: do not leave an invisible scheduled task behind.
+                WakeTimer.Clear();
+                Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
+                Console.Error.WriteLine(Loc.T("trayOff"));
+                Environment.ExitCode = 1;
+                return;
+            }
+            Console.WriteLine(reply);
         }
 
         private static string ResolveMac(string input)
@@ -153,17 +195,24 @@ namespace Pcoffee
 
             if (dryRun)
             {
-                Console.WriteLine("dry-run: " + target + " -> " + clean + ", " + packet.Length + " bytes");
+                Console.WriteLine(Loc.T("wakeDryRun", target, clean, packet.Length));
                 return;
             }
+            int sent = 0;
             using (var udp = new UdpClient())
             {
                 udp.EnableBroadcast = true;
                 foreach (string broadcast in LocalBroadcasts())
                 {
-                    try { udp.Send(packet, packet.Length, broadcast, 9); }
+                    try { udp.Send(packet, packet.Length, broadcast, 9); sent++; }
                     catch (SocketException) { }
                 }
+            }
+            if (sent == 0)
+            {
+                Console.Error.WriteLine(Loc.T("magicFailed", target));
+                Environment.ExitCode = 1;
+                return;
             }
             Console.WriteLine(Loc.T("magicSent", target + " (" + clean + ")"));
         }
@@ -205,26 +254,15 @@ namespace Pcoffee
                 args = shifted;
             }
 
-            if (args.Length == 0 && !cliFlag)
+            if ((args.Length == 0 && !cliFlag) || (args.Length > 0 && args[0] == "--tray"))
             {
-                try { Pipe.Send("status"); Console.WriteLine(Loc.T("trayAlready")); return; }
-                catch (Exception) { }
-                Application.EnableVisualStyles();
-                Application.Run(new TrayContext(Pipe.Name()));
+                RunTrayOrNotify();
                 return;
             }
             if (args.Length == 0 || args[0] == "-h" || args[0] == "--help" ||
                 args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine(Loc.T("help"));
-                return;
-            }
-            if (args[0] == "--tray")
-            {
-                try { Pipe.Send("status"); Console.WriteLine(Loc.T("trayAlready")); return; }
-                catch (Exception) { }
-                Application.EnableVisualStyles();
-                Application.Run(new TrayContext(Pipe.Name()));
                 return;
             }
 
@@ -234,12 +272,22 @@ namespace Pcoffee
                 switch (cmd)
                 {
                     case "install":
-                        StartTray();
-                        Console.WriteLine(Loc.T("trayStarted", "").TrimEnd(' ', '.', ':'));
+                        if (TrayRunning())
+                        {
+                            Console.WriteLine(Loc.T("trayAlready"));
+                            return;
+                        }
+                        if (!StartTray())
+                        {
+                            Console.Error.WriteLine(Loc.T("trayStartFailed"));
+                            Environment.ExitCode = 1;
+                            return;
+                        }
+                        Console.WriteLine(Loc.T("trayStarted"));
                         return;
                     case "wake":
                         if (args.Length < 2) { Console.WriteLine(Loc.T("help")); return; }
-                        bool dryRun = args.Length >= 3 && args[2] == "--dry-run";
+                        bool dryRun = args.Skip(2).Any(a => a == "--dry-run");
                         SendWake(args[1], dryRun);
                         return;
                     case "hibernate":
@@ -271,12 +319,17 @@ namespace Pcoffee
                 else if (cmd == "theme" && args.Length > 1) request = "theme:" + args[1];
                 else if (cmd == "display" && args.Length > 1) request = "display:" + args[1];
 
+                // An elevated CLI can remove an armed wake task even when the tray runs unelevated.
+                if ((cmd == "release" || cmd == "off" || cmd == "reset") && WakeTimer.IsAdmin())
+                    WakeTimer.Clear();
+
                 string reply;
                 try { reply = Pipe.Send(request); }
                 catch (Exception ex)
                 {
                     Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
-                    Console.WriteLine(Loc.T("trayOff"));
+                    Console.Error.WriteLine(Loc.T("trayOff"));
+                    Environment.ExitCode = 1;
                     return;
                 }
                 Console.WriteLine(reply);

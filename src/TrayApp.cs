@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -15,6 +16,10 @@ namespace Pcoffee
         private readonly NotifyIcon _icon;
         private readonly Dictionary<string, Icon> _icons = new Dictionary<string, Icon>();
         private readonly System.Windows.Forms.Timer _exitTimer;
+        private readonly Control _ui;
+        private readonly AutoResetEvent _stateChanged = new AutoResetEvent(false);
+        private readonly AutoResetEvent _flagsApplied = new AutoResetEvent(false);
+        private readonly bool _isAdmin;
 
         private ToolStripMenuItem _menuToggle;
         private ToolStripMenuItem _menuDisplay;
@@ -28,11 +33,15 @@ namespace Pcoffee
         private DateTime _holdUntil = DateTime.MinValue;
         private DateTime _wakeAt = DateTime.MinValue;
         private DateTime _sleepAt = DateTime.MinValue;
-        private bool _wantExit;
+        private volatile bool _wantExit;
 
         public TrayContext(string pipeName)
         {
             _pipeName = pipeName;
+            _isAdmin = WakeTimer.IsAdmin();
+            _ui = new Control();
+            ForceHandle(_ui);
+
             var menu = new ContextMenuStrip();
             BuildMenu(menu);
 
@@ -56,12 +65,21 @@ namespace Pcoffee
                 _exitTimer.Stop();
                 _icon.Visible = false;
                 _icon.Dispose();
+                foreach (Icon icon in _icons.Values) icon.Dispose();
+                _icons.Clear();
+                _ui.Dispose();
                 ExitThread();
             };
             _exitTimer.Start();
 
             new Thread(PipeLoop) { IsBackground = true }.Start();
             new Thread(HoldLoop) { IsBackground = true }.Start();
+        }
+
+        private static void ForceHandle(Control control)
+        {
+            if (control.Handle == IntPtr.Zero)
+                throw new InvalidOperationException("UI handle was not created.");
         }
 
         // Order: hold, sleep, awake (matches menu, help and status).
@@ -90,17 +108,38 @@ namespace Pcoffee
             return icon;
         }
 
+        private static string GroupTitle(string key, bool active)
+        {
+            return Loc.T(key) + (active ? " 🕒" : "");
+        }
+
+        private static string DurationLabel(int minutes, string formatKey)
+        {
+            string span = minutes < 60 ? Loc.T("m" + minutes) : Loc.T("h" + (minutes / 60));
+            return Loc.T(formatKey, span);
+        }
+
+        private static void AddPresets(ToolStripMenuItem group, int[] minutesList, string formatKey, Action<int> action)
+        {
+            foreach (int minutes in minutesList)
+                group.DropDownItems.Add(DurationLabel(minutes, formatKey), null, delegate { action(minutes); });
+        }
+
         private void BuildMenu(ContextMenuStrip menu)
         {
-            menu.Items.Clear();
-            bool admin = WakeTimer.IsAdmin();
+            while (menu.Items.Count > 0)
+            {
+                ToolStripItem old = menu.Items[0];
+                menu.Items.RemoveAt(0);
+                old.Dispose();
+            }
 
             _menuToggle = new ToolStripMenuItem(Loc.T("toggleOff"), null, OnToggle);
             menu.Items.Add(_menuToggle);
             menu.Items.Add(new ToolStripSeparator());
 
             // Order: Hold, Sleep, Awake. A clock marks groups with an active timer.
-            var holdGroup = new ToolStripMenuItem(Loc.T("groupHold") + GroupMark(_awake && _holdUntil != DateTime.MinValue));
+            var holdGroup = new ToolStripMenuItem(GroupTitle("groupHold", _awake && _holdUntil != DateTime.MinValue));
             _groupHold = holdGroup;
             _resetHold = new ToolStripMenuItem(Loc.T("reset"), null, delegate { Handle("hold:reset"); });
             holdGroup.DropDownItems.Add(_resetHold);
@@ -118,7 +157,7 @@ namespace Pcoffee
                 delegate(int minutes) { Handle("hold:" + minutes); });
             menu.Items.Add(holdGroup);
 
-            var sleepGroup = new ToolStripMenuItem(Loc.T("groupSleep") + GroupMark(_sleepAt != DateTime.MinValue));
+            var sleepGroup = new ToolStripMenuItem(GroupTitle("groupSleep", _sleepAt != DateTime.MinValue));
             _groupSleep = sleepGroup;
             _resetSleep = new ToolStripMenuItem(Loc.T("reset"), null, delegate { Handle("sleep:reset"); });
             sleepGroup.DropDownItems.Add(_resetSleep);
@@ -136,18 +175,19 @@ namespace Pcoffee
                 delegate(int minutes) { Handle("sleep:" + minutes); });
             menu.Items.Add(sleepGroup);
 
-            var awakeGroup = new ToolStripMenuItem(Loc.T("groupAwake") + GroupMark(_wakeAt != DateTime.MinValue));
+            var awakeGroup = new ToolStripMenuItem(GroupTitle("groupAwake", _wakeAt != DateTime.MinValue));
             _groupAwake = awakeGroup;
             _resetAwake = new ToolStripMenuItem(Loc.T("reset"), null, delegate { Handle("awake_reset"); });
             awakeGroup.DropDownItems.Add(_resetAwake);
             awakeGroup.DropDownItems.Add(new ToolStripSeparator());
-            string suffix = admin ? "" : " " + Loc.T("requireAdmin");
+            string suffix = _isAdmin ? "" : " " + Loc.T("requireAdmin");
             awakeGroup.DropDownItems.Add(Loc.T("at") + suffix, null, delegate { OpenWakeAbsolute(); });
             awakeGroup.DropDownItems.Add(Loc.T("after") + suffix, null, delegate { OpenWakeRelative(); });
             awakeGroup.DropDownItems.Add(new ToolStripSeparator());
             AddPresets(awakeGroup, new[] { 30, 60, 120, 180, 300 }, "afterLabel",
-                delegate(int minutes) { SetWake(DateTime.Now.AddMinutes(minutes)); });
-            foreach (ToolStripItem item in awakeGroup.DropDownItems) item.Enabled = admin;
+                delegate(int minutes) { ApplyWakeTime(DateTime.Now.AddMinutes(minutes)); });
+            foreach (ToolStripItem item in awakeGroup.DropDownItems)
+                if (item is ToolStripMenuItem) item.Enabled = _isAdmin;
             menu.Items.Add(awakeGroup);
 
             menu.Items.Add(new ToolStripSeparator());
@@ -164,24 +204,7 @@ namespace Pcoffee
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
 
-        private static string GroupMark(bool active)
-        {
-            return active ? " 🕒" : "";
-        }
-
-        private static string DurationLabel(int minutes, string formatKey)
-        {
-            string span = minutes < 60 ? Loc.T("m" + minutes) : Loc.T("h" + (minutes / 60));
-            return Loc.T(formatKey, span);
-        }
-
-        private void AddPresets(ToolStripMenuItem group, int[] minutesList, string formatKey, Action<int> action)
-        {
-            foreach (int minutes in minutesList)
-                group.DropDownItems.Add(DurationLabel(minutes, formatKey), null, delegate { action(minutes); });
-        }
-
-        private void OpenAbsolute(string title, Action<DateTime> apply)
+        private static void OpenAbsolute(string title, Action<DateTime> apply)
         {
             using (var form = new TimePickerForm(title, Loc.T("hours"), Loc.T("minutes"),
                 true, DateTime.Now, 60, false, null, true))
@@ -190,7 +213,7 @@ namespace Pcoffee
             }
         }
 
-        private void OpenRelative(string title, string name, Action<int> apply)
+        private static void OpenRelative(string title, string name, Action<int> apply)
         {
             string flagKey = "remember_" + name;
             string valueKey = "last_" + name;
@@ -219,29 +242,23 @@ namespace Pcoffee
 
         private void OpenWakeAbsolute()
         {
-            OpenAbsolute(Loc.T("at"), delegate(DateTime t)
-            {
-                string error;
-                if (WakeTimer.Set(t, out error)) SetWakeTimer(t);
-                else Console.Error.WriteLine(error);
-            });
+            OpenAbsolute(Loc.T("at"), ApplyWakeTime);
         }
 
         private void OpenWakeRelative()
         {
             OpenRelative(Loc.T("after"), "wake", delegate(int minutes)
             {
-                DateTime t = DateTime.Now.AddMinutes(minutes);
-                string error;
-                if (WakeTimer.Set(t, out error)) SetWakeTimer(t);
-                else Console.Error.WriteLine(error);
+                ApplyWakeTime(DateTime.Now.AddMinutes(minutes));
             });
         }
 
-        private void SetWake(DateTime t)
+        private void ApplyWakeTime(DateTime t)
         {
+            t = TimeSpec.TruncateToMinute(t);
             string error;
             if (WakeTimer.Set(t, out error)) SetWakeTimer(t);
+            else MessageBox.Show(error, "pcoffee", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void UpdateUI()
@@ -250,21 +267,19 @@ namespace Pcoffee
             _icon.Text = TooltipText();
             if (_menuToggle != null)
                 _menuToggle.Text = (_awake || TimerCount() > 0) ? Loc.T("toggleOn") : Loc.T("toggleOff");
-            if (_groupHold != null) _groupHold.Text = Loc.T("groupHold") + GroupMark(_awake && _holdUntil != DateTime.MinValue);
-            if (_groupSleep != null) _groupSleep.Text = Loc.T("groupSleep") + GroupMark(_sleepAt != DateTime.MinValue);
-            if (_groupAwake != null) _groupAwake.Text = Loc.T("groupAwake") + GroupMark(_wakeAt != DateTime.MinValue);
+            if (_groupHold != null)
+                _groupHold.Text = GroupTitle("groupHold", _awake && _holdUntil != DateTime.MinValue);
+            if (_groupSleep != null)
+                _groupSleep.Text = GroupTitle("groupSleep", _sleepAt != DateTime.MinValue);
+            if (_groupAwake != null)
+                _groupAwake.Text = GroupTitle("groupAwake", _wakeAt != DateTime.MinValue);
             if (_menuTheme != null)
                 _menuTheme.Text = Loc.Theme == "mono" ? Loc.T("themeNext") : Loc.T("theme");
             if (_menuLang != null)
                 _menuLang.Text = Loc.T("lang");
-            if (_resetAwake != null) _resetAwake.Enabled = _wakeAt != DateTime.MinValue;
+            if (_resetAwake != null) _resetAwake.Enabled = _isAdmin && _wakeAt != DateTime.MinValue;
             if (_resetHold != null) _resetHold.Enabled = _awake && _holdUntil != DateTime.MinValue;
             if (_resetSleep != null) _resetSleep.Enabled = _sleepAt != DateTime.MinValue;
-        }
-
-        private static DateTime DropSame(DateTime existing, DateTime incoming)
-        {
-            return existing == incoming ? DateTime.MinValue : existing;
         }
 
         private string ApplyState(bool awake, DateTime holdUntil, DateTime wakeAt, DateTime sleepAt)
@@ -273,66 +288,81 @@ namespace Pcoffee
             _holdUntil = holdUntil;
             _wakeAt = wakeAt;
             _sleepAt = sleepAt;
-            Native.SetThreadExecutionState(awake ? CurrentFlags() : Native.ES_CONTINUOUS);
+            _stateChanged.Set();
             UpdateUI();
             return StatusText();
         }
 
-        private List<string> StatusLines()
+        private struct TimerLine
         {
-            var lines = new List<string>();
+            public string Label;
+            public string Time;
+        }
+
+        private static TimerLine TimedLine(string key, DateTime time)
+        {
+            string template = Loc.T(key, "{0}");
+            int marker = template.IndexOf("{0}", StringComparison.Ordinal);
+            string label = marker >= 0 ? template.Substring(0, marker).Trim() : Loc.T(key);
+            return new TimerLine { Label = label, Time = time.ToString("HH:mm") };
+        }
+
+        private static TimerLine StaticLine(string key)
+        {
+            return new TimerLine { Label = Loc.T(key), Time = "" };
+        }
+
+        private List<TimerLine> ActiveLines()
+        {
+            var lines = new List<TimerLine>();
             if (_awake)
-                lines.Add(_holdUntil != DateTime.MinValue
-                    ? Loc.T("tipHold", _holdUntil.ToString("HH:mm"))
-                    : Loc.T("tipAwake"));
-            if (_sleepAt != DateTime.MinValue) lines.Add(Loc.T("tipSleep", _sleepAt.ToString("HH:mm")));
-            if (_wakeAt != DateTime.MinValue) lines.Add(Loc.T("tipWake", _wakeAt.ToString("HH:mm")));
-            if (lines.Count == 0) lines.Add(Loc.T("tipOff"));
+                lines.Add(_holdUntil != DateTime.MinValue ? TimedLine("tipHold", _holdUntil) : StaticLine("tipAwake"));
+            if (_sleepAt != DateTime.MinValue) lines.Add(TimedLine("tipSleep", _sleepAt));
+            if (_wakeAt != DateTime.MinValue) lines.Add(TimedLine("tipWake", _wakeAt));
             return lines;
         }
 
         private string StatusText()
         {
-            if (!_awake && TimerCount() == 0)
+            List<TimerLine> lines = ActiveLines();
+            if (lines.Count == 0)
                 return "\n" + Loc.T("statusOffLine");
 
             // On: header, blank line, then one aligned line per active timer.
-            var lines = new List<string>();
-            if (_awake)
-                lines.Add(_holdUntil != DateTime.MinValue
-                    ? Loc.T("tipHold", _holdUntil.ToString("HH:mm"))
-                    : Loc.T("tipAwake"));
-            if (_sleepAt != DateTime.MinValue) lines.Add(Loc.T("tipSleep", _sleepAt.ToString("HH:mm")));
-            if (_wakeAt != DateTime.MinValue) lines.Add(Loc.T("tipWake", _wakeAt.ToString("HH:mm")));
-
             var formatted = new List<string>();
-            foreach (string line in lines)
-            {
-                int lastSpace = line.LastIndexOf(' ');
-                bool hasTime = lastSpace > 0 && line.Substring(lastSpace + 1).Contains(":");
-                string label = hasTime ? line.Substring(0, lastSpace) : line;
-                string time = hasTime ? line.Substring(lastSpace + 1) : "";
-                formatted.Add("  " + (hasTime ? label.PadRight(16) + time : label));
-            }
+            foreach (TimerLine line in lines)
+                formatted.Add("  " + (line.Time.Length == 0 ? line.Label : line.Label.PadRight(16) + line.Time));
             return "\n" + Loc.T("statusOnLine") + "\n\n" + string.Join("\n", formatted.ToArray());
         }
 
         private string TooltipText()
         {
-            string text = "pcoffee ☕\n\n" + string.Join("\n", StatusLines().ToArray());
+            List<TimerLine> lines = ActiveLines();
+            if (lines.Count == 0) lines.Add(StaticLine("tipOff"));
+            var parts = new List<string>();
+            foreach (TimerLine line in lines)
+                parts.Add(line.Time.Length == 0 ? line.Label : line.Label + " " + line.Time);
+            string text = "pcoffee ☕\n\n" + string.Join("\n", parts.ToArray());
             return text.Length > 63 ? text.Substring(0, 63) : text;
+        }
+
+        private string ReleaseAll()
+        {
+            DateTime wake = _wakeAt;
+            if (wake != DateTime.MinValue && WakeTimer.Clear()) wake = DateTime.MinValue;
+            return ApplyState(false, DateTime.MinValue, wake, DateTime.MinValue);
         }
 
         private void OnIconClick(object sender, EventArgs e)
         {
-            if (TimerCount() > 0) ApplyState(false, DateTime.MinValue, _wakeAt, DateTime.MinValue);
+            if (TimerCount() > 0) ReleaseAll();
             else OnToggle(null, EventArgs.Empty);
         }
 
         private void OnToggle(object sender, EventArgs e)
         {
             if (_awake || TimerCount() > 0)
-                ApplyState(false, DateTime.MinValue, _wakeAt, DateTime.MinValue);
+                ReleaseAll();
             else
                 ApplyState(true, DateTime.MinValue, _wakeAt, DateTime.MinValue);
         }
@@ -340,7 +370,7 @@ namespace Pcoffee
         private void OnDisplay(object sender, EventArgs e)
         {
             _displayOn = _menuDisplay.Checked;
-            if (_awake) Native.SetThreadExecutionState(CurrentFlags());
+            _stateChanged.Set();
             UpdateUI();
         }
 
@@ -366,52 +396,63 @@ namespace Pcoffee
             return flags;
         }
 
+        private void PostToUi(Action action)
+        {
+            try
+            {
+                if (_ui.IsDisposed) return;
+                if (_ui.InvokeRequired) _ui.BeginInvoke(action);
+                else action();
+            }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+        }
+
+        // Every SetThreadExecutionState call lives on this one thread; the loop also
+        // clears the hold immediately when _awake becomes false.
         private void HoldLoop()
         {
-            while (true)
+            while (!_wantExit)
             {
-                DateTime now = DateTime.Now;
-                if (_sleepAt != DateTime.MinValue && now >= _sleepAt)
+                try
                 {
-                    ApplyState(false, DateTime.MinValue, DateTime.MinValue, DateTime.MinValue);
-                    Native.SetSuspendState(false, true, false);
+                    Native.SetThreadExecutionState(_awake ? CurrentFlags() : Native.ES_CONTINUOUS);
+                    _flagsApplied.Set();
+                    PostToUi(CheckDueTimers);
+                    _stateChanged.WaitOne(1000);
                 }
-                else if (_awake && _holdUntil != DateTime.MinValue && now >= _holdUntil)
-                {
-                    ApplyState(false, DateTime.MinValue, _wakeAt, _sleepAt);
-                }
-                else if (_awake)
-                {
-                    Native.SetThreadExecutionState(CurrentFlags());
-                }
-                Thread.Sleep(1000);
+                catch (ObjectDisposedException) { return; }
             }
         }
 
-        private static bool TryClock(string text, out DateTime target)
+        private void CheckDueTimers()
         {
-            target = DateTime.MinValue;
-            string[] p = text.Split('.', '-', ':');
-            int hour, minute;
-            if (p.Length < 2 || !int.TryParse(p[0], out hour) || hour < 0 || hour > 23 ||
-                !int.TryParse(p[1], out minute) || minute < 0 || minute > 59)
-                return false;
-            target = DateTime.Today.AddHours(hour).AddMinutes(minute);
-            if (target <= DateTime.Now) target = target.AddDays(1);
-            return true;
+            DateTime now = DateTime.Now;
+            if (_sleepAt != DateTime.MinValue && now >= _sleepAt)
+            {
+                ApplyState(false, DateTime.MinValue, _wakeAt, DateTime.MinValue);
+                _flagsApplied.WaitOne(500);
+                Native.SetSuspendState(false, true, false);
+                return;
+            }
+            if (_awake && _holdUntil != DateTime.MinValue && now >= _holdUntil)
+                ApplyState(false, DateTime.MinValue, _wakeAt, _sleepAt);
+            if (_wakeAt != DateTime.MinValue && now >= _wakeAt)
+                ApplyState(_awake, _holdUntil, DateTime.MinValue, _sleepAt);
         }
 
-        // Parse "60" (relative minutes) or "22:50" / "22.50" / "22-50" (absolute clock time).
-        private static bool TryTime(string text, out bool absolute, out int minutes, out DateTime clock)
+        private string HandleOnUi(string command)
         {
-            absolute = false; minutes = 0; clock = DateTime.MinValue;
-            if (text.IndexOfAny(new[] { '.', '-', ':' }) >= 0)
+            string reply = null;
+            try
             {
-                if (!TryClock(text, out clock)) return false;
-                absolute = true;
-                return true;
+                _ui.Invoke((MethodInvoker)delegate { reply = Handle(command); });
             }
-            return int.TryParse(text, out minutes) && minutes > 0;
+            catch (Exception ex)
+            {
+                reply = Loc.T("err", ex.GetBaseException().Message);
+            }
+            return reply ?? "";
         }
 
         private string Handle(string command)
@@ -435,13 +476,15 @@ namespace Pcoffee
                 case "release":
                 case "off":
                 case "reset":
-                    WakeTimer.Clear();
-                    return ApplyState(false, DateTime.MinValue, DateTime.MinValue, DateTime.MinValue);
+                    return ReleaseAll();
                 case "awake_reset":
-                    WakeTimer.Clear();
+                    if (_wakeAt != DateTime.MinValue && !WakeTimer.Clear())
+                        return Loc.T("errAdmin");
                     return ApplyState(_awake, _holdUntil, DateTime.MinValue, _sleepAt);
                 case "awake_set":
-                    if (parts.Length < 3 || !TryClock(parts[1] + ":" + parts[2], out target))
+                    if (parts.Length < 2 ||
+                        !DateTime.TryParseExact(parts[1], "yyyyMMddHHmm", CultureInfo.InvariantCulture,
+                            DateTimeStyles.None, out target))
                         return Loc.T("errSchedule");
                     return SetWakeTimer(target);
                 case "hold_reset":
@@ -471,7 +514,7 @@ namespace Pcoffee
                     {
                         _displayOn = parts[1] == "on";
                         _menuDisplay.Checked = _displayOn;
-                        if (_awake) Native.SetThreadExecutionState(CurrentFlags());
+                        _stateChanged.Set();
                     }
                     return Loc.T(_displayOn ? "displayOn" : "displayOff");
                 case "lang":
@@ -499,11 +542,8 @@ namespace Pcoffee
         {
             DateTime sleep = (_sleepAt == DateTime.MinValue || _sleepAt > until) ? _sleepAt : DateTime.MinValue;
             DateTime wake = _wakeAt;
-            if (_wakeAt != DateTime.MinValue && _wakeAt >= until)
-            {
+            if (_wakeAt != DateTime.MinValue && _wakeAt >= until && WakeTimer.Clear())
                 wake = DateTime.MinValue;
-                WakeTimer.Clear();
-            }
             return ApplyState(true, until, wake, sleep);
         }
 
@@ -511,11 +551,8 @@ namespace Pcoffee
         {
             bool keepHold = _awake && _holdUntil != DateTime.MinValue && at > _holdUntil;
             DateTime wake = _wakeAt;
-            if (_wakeAt != DateTime.MinValue && _wakeAt < at)
-            {
+            if (_wakeAt != DateTime.MinValue && _wakeAt < at && WakeTimer.Clear())
                 wake = DateTime.MinValue;
-                WakeTimer.Clear();
-            }
             return ApplyState(keepHold, keepHold ? _holdUntil : DateTime.MinValue, wake, at);
         }
 
@@ -528,21 +565,26 @@ namespace Pcoffee
 
         private string HandleTimed(string verb, string command)
         {
-            // Normalize: "hold 90" -> "hold:for:90", "sleep 22.50" -> "sleep:at:22.50",
-            // "sleep after 60" -> "sleep:after:60", "hold until 22.50" -> "hold:until:22.50".
-            int first = command.IndexOf(':');
-            int second = first >= 0 ? command.IndexOf(':', first + 1) : -1;
-            string value = second >= 0 ? command.Substring(second + 1)
-                         : (first >= 0 ? command.Substring(first + 1) : "");
+            int sep = command.IndexOf(':');
+            if (sep < 0) return verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes");
+            string value = command.Substring(sep + 1);
+            string[] prefixes = { "at:", "after:", "until:", "for:" };
+            foreach (string prefix in prefixes)
+            {
+                if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = value.Substring(prefix.Length);
+                    break;
+                }
+            }
+            DateTime now = DateTime.Now;
             bool absolute;
             int minutes;
             DateTime clock;
-            if (!TryTime(value, out absolute, out minutes, out clock))
+            if (!TimeSpec.TryParse(value, now, out absolute, out minutes, out clock))
                 return verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes");
-
-            if (verb == "hold")
-                return SetHoldTimer(absolute ? clock : DateTime.Now.AddMinutes(minutes));
-            return SetSleepTimer(absolute ? clock : DateTime.Now.AddMinutes(minutes));
+            DateTime target = absolute ? clock : now.AddMinutes(minutes);
+            return verb == "hold" ? SetHoldTimer(target) : SetSleepTimer(target);
         }
 
         private void PipeLoop()
@@ -569,12 +611,13 @@ namespace Pcoffee
                         using (var writer = new StreamWriter(server, new UTF8Encoding(false), 256, true))
                         {
                             string command = reader.ReadLine() ?? "";
-                            string reply = Handle(command);
+                            string reply = HandleOnUi(command);
                             writer.WriteLine(reply);
                             writer.Flush();
                         }
                     }
                     catch (IOException) { }
+                    catch (ObjectDisposedException) { }
                 }
                 if (_wantExit) return;
             }

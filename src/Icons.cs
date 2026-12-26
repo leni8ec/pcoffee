@@ -37,6 +37,14 @@ namespace Pcoffee
             return theme == "mono" ? MakeMono(awake, active) : MakeColor(awake, active);
         }
 
+        // Clone owns an independent HICON; release the temporary bitmap handle.
+        private static Icon FromBitmap(Bitmap bmp)
+        {
+            IntPtr handle = bmp.GetHicon();
+            try { return (Icon)Icon.FromHandle(handle).Clone(); }
+            finally { Native.DestroyIcon(handle); }
+        }
+
         private static Icon MakeColor(bool awake, bool[] active)
         {
             using (var bmp = new Bitmap(32, 32))
@@ -63,7 +71,7 @@ namespace Pcoffee
                     for (int i = 0; i < ColorAnglesDeg.Length && i < active.Length; i++)
                         if (active[i]) g.FillEllipse(dot, ColorDot(ColorAnglesDeg[i]));
                 }
-                return Icon.FromHandle(bmp.GetHicon());
+                return FromBitmap(bmp);
             }
         }
 
@@ -106,7 +114,7 @@ namespace Pcoffee
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         g.DrawImage(hi, 0, 0, 32, 32);
                     }
-                    return Icon.FromHandle(bmp.GetHicon());
+                    return FromBitmap(bmp);
                 }
             }
         }

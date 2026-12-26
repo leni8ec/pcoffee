@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
-using System.Web.Script.Serialization;
 
 namespace Pcoffee
 {
@@ -12,11 +11,10 @@ namespace Pcoffee
     {
         private static readonly Dictionary<string, Dictionary<string, string>> Cache =
             new Dictionary<string, Dictionary<string, string>>();
-        private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+        private static readonly Dictionary<string, string> Settings = new Dictionary<string, string>();
 
         public static string Lang = "en";
         public static string Theme = "color";
-        private static readonly Dictionary<string, string> Settings = new Dictionary<string, string>();
 
         public static string ConfigDir()
         {
@@ -38,16 +36,17 @@ namespace Pcoffee
                 if (!File.Exists(SettingsFile())) return;
                 foreach (string line in File.ReadAllLines(SettingsFile(), Encoding.UTF8))
                 {
-                    string[] kv = line.Split('=');
-                    if (kv.Length != 2) continue;
-                    string key = kv[0].Trim().ToLowerInvariant();
-                    string val = kv[1].Trim();
+                    int sep = line.IndexOf('=');
+                    if (sep <= 0) continue;
+                    string key = line.Substring(0, sep).Trim().ToLowerInvariant();
+                    string val = line.Substring(sep + 1).Trim();
                     Settings[key] = val;
                     if (key == "lang" && HasLang(val.ToLowerInvariant())) Lang = val.ToLowerInvariant();
                     if (key == "theme" && (val == "color" || val == "mono")) Theme = val;
                 }
             }
             catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         public static int GetInt(string key, int fallback)
@@ -58,14 +57,6 @@ namespace Pcoffee
                 int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
                 return parsed;
             return fallback;
-        }
-
-        public static bool HasInt(string key)
-        {
-            int unused;
-            string val;
-            return Settings.TryGetValue(key, out val) &&
-                   int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out unused);
         }
 
         public static bool GetBool(string key, bool fallback)
@@ -102,6 +93,7 @@ namespace Pcoffee
                     new UTF8Encoding(false));
             }
             catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         public static bool HasLang(string code)
@@ -121,7 +113,10 @@ namespace Pcoffee
             {
                 if (s == null) return new Dictionary<string, string>();
                 using (var reader = new StreamReader(s, Encoding.UTF8))
-                    cached = Json.Deserialize<Dictionary<string, string>>(reader.ReadToEnd());
+                {
+                    try { cached = ParseFlatJson(reader.ReadToEnd()); }
+                    catch (FormatException) { cached = new Dictionary<string, string>(); }
+                }
             }
             Cache[code] = cached;
             return cached;
@@ -134,6 +129,88 @@ namespace Pcoffee
             string value;
             if (!dict.TryGetValue(key, out value)) value = key;
             return args.Length == 0 ? value : string.Format(CultureInfo.InvariantCulture, value, args);
+        }
+
+        // Language resources are flat JSON objects of string -> string; parse only that subset.
+        private static Dictionary<string, string> ParseFlatJson(string text)
+        {
+            var result = new Dictionary<string, string>();
+            int i = 0;
+            SkipWhitespace(text, ref i);
+            Expect(text, ref i, '{');
+            SkipWhitespace(text, ref i);
+            if (Peek(text, i) == '}') return result;
+            while (true)
+            {
+                SkipWhitespace(text, ref i);
+                string key = ReadString(text, ref i);
+                SkipWhitespace(text, ref i);
+                Expect(text, ref i, ':');
+                SkipWhitespace(text, ref i);
+                string value = ReadString(text, ref i);
+                result[key] = value;
+                SkipWhitespace(text, ref i);
+                char end = Next(text, ref i);
+                if (end == '}') return result;
+                if (end != ',') throw new FormatException("Expected ',' or '}'");
+            }
+        }
+
+        private static void SkipWhitespace(string text, ref int i)
+        {
+            while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+        }
+
+        private static char Peek(string text, int i)
+        {
+            if (i >= text.Length) throw new FormatException("Unexpected end of JSON");
+            return text[i];
+        }
+
+        private static char Next(string text, ref int i)
+        {
+            char c = Peek(text, i);
+            i++;
+            return c;
+        }
+
+        private static void Expect(string text, ref int i, char expected)
+        {
+            if (Next(text, ref i) != expected) throw new FormatException("Expected '" + expected + "'");
+        }
+
+        private static string ReadString(string text, ref int i)
+        {
+            Expect(text, ref i, '"');
+            var sb = new StringBuilder();
+            while (true)
+            {
+                char c = Next(text, ref i);
+                if (c == '"') return sb.ToString();
+                if (c != '\\') { sb.Append(c); continue; }
+                char esc = Next(text, ref i);
+                switch (esc)
+                {
+                    case '"': sb.Append('"'); break;
+                    case '\\': sb.Append('\\'); break;
+                    case '/': sb.Append('/'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'u':
+                        if (i + 4 > text.Length) throw new FormatException("Truncated \\u escape");
+                        int code;
+                        if (!int.TryParse(text.Substring(i, 4), NumberStyles.HexNumber,
+                                CultureInfo.InvariantCulture, out code))
+                            throw new FormatException("Invalid \\u escape");
+                        sb.Append((char)code);
+                        i += 4;
+                        break;
+                    default: throw new FormatException("Invalid JSON escape");
+                }
+            }
         }
     }
 }
