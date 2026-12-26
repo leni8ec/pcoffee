@@ -144,13 +144,9 @@ namespace Pcoffee
             _resetHold = new ToolStripMenuItem(Loc.T("reset"), null, delegate { Handle("hold:reset"); });
             holdGroup.DropDownItems.Add(_resetHold);
             holdGroup.DropDownItems.Add(new ToolStripSeparator());
-            holdGroup.DropDownItems.Add(Loc.T("until"), null, delegate
+            holdGroup.DropDownItems.Add(Loc.T("when"), null, delegate
             {
-                OpenPicker(Loc.T("until"), "hold", true, "hold");
-            });
-            holdGroup.DropDownItems.Add(Loc.T("forCustom"), null, delegate
-            {
-                OpenPicker(Loc.T("forCustom"), "hold", false, "hold");
+                OpenPicker(Loc.T("pickerTitleHold"), "hold", "hold");
             });
             holdGroup.DropDownItems.Add(new ToolStripSeparator());
             AddPresets(holdGroup, new[] { 30, 60, 120, 180, 300 }, "for",
@@ -162,13 +158,9 @@ namespace Pcoffee
             _resetSleep = new ToolStripMenuItem(Loc.T("reset"), null, delegate { Handle("sleep:reset"); });
             sleepGroup.DropDownItems.Add(_resetSleep);
             sleepGroup.DropDownItems.Add(new ToolStripSeparator());
-            sleepGroup.DropDownItems.Add(Loc.T("at"), null, delegate
+            sleepGroup.DropDownItems.Add(Loc.T("when"), null, delegate
             {
-                OpenPicker(Loc.T("at"), "sleep", true, "sleep");
-            });
-            sleepGroup.DropDownItems.Add(Loc.T("after"), null, delegate
-            {
-                OpenPicker(Loc.T("after"), "sleep", false, "sleep");
+                OpenPicker(Loc.T("pickerTitleSleep"), "sleep", "sleep");
             });
             sleepGroup.DropDownItems.Add(new ToolStripSeparator());
             AddPresets(sleepGroup, new[] { 30, 60, 120, 180, 300 }, "afterLabel",
@@ -181,8 +173,7 @@ namespace Pcoffee
             awakeGroup.DropDownItems.Add(_resetAwake);
             awakeGroup.DropDownItems.Add(new ToolStripSeparator());
             string suffix = _isAdmin ? "" : " " + Loc.T("requireAdmin");
-            awakeGroup.DropDownItems.Add(Loc.T("at") + suffix, null, delegate { OpenPicker(Loc.T("at"), "awake", true, "awake"); });
-            awakeGroup.DropDownItems.Add(Loc.T("after") + suffix, null, delegate { OpenPicker(Loc.T("after"), "awake", false, "awake"); });
+            awakeGroup.DropDownItems.Add(Loc.T("when") + suffix, null, delegate { OpenPicker(Loc.T("pickerTitleAwake"), "awake", "awake"); });
             awakeGroup.DropDownItems.Add(new ToolStripSeparator());
             AddPresets(awakeGroup, new[] { 30, 60, 120, 180, 300 }, "afterLabel",
                 delegate(int minutes) { ApplyWakeTime(DateTime.Now.AddMinutes(minutes)); });
@@ -204,33 +195,21 @@ namespace Pcoffee
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
 
-        private void OpenPicker(string title, string timerKey, bool startAbsolute, string verb)
+        private void OpenPicker(string title, string timerKey, string verb)
         {
-            string flagKey = "remember_" + timerKey;
             string valueKey = "last_" + timerKey;
-            bool remember = Loc.GetBool(flagKey, true);
             int fallback = timerKey == "hold" ? 90 : 60;
-            int initial = startAbsolute ? 60 : (remember ? Loc.GetInt(valueKey, fallback) : fallback);
-            using (var form = new TimePickerForm(title, Loc.T("hours"), Loc.T("minutes"),
-                startAbsolute, DateTime.Now, initial, true, Loc.T("remember"), remember,
-                delegate(bool checkedState)
-                {
-                    Loc.SetBool(flagKey, checkedState);
-                    if (!checkedState) Loc.SetInt(valueKey, null);
-                    Loc.Save();
-                }))
+            int initial = Loc.GetInt(valueKey, fallback);
+            if (initial <= 0 || initial > 1440) initial = fallback;
+            using (var form = new TimePickerForm(title, DateTime.Now, initial))
             {
                 if (form.ShowDialog() != DialogResult.OK) return;
                 if (form.IsRelative)
                 {
                     int minutes = form.DurationMinutes;
-                    if (form.RememberChecked)
-                    {
-                        Loc.SetBool(flagKey, true);
-                        Loc.SetInt(valueKey, minutes);
-                        Loc.Save();
-                    }
                     if (minutes <= 0) return;
+                    Loc.SetInt(valueKey, minutes);
+                    Loc.Save();
                     if (verb == "awake") ApplyWakeTime(DateTime.Now.AddMinutes(minutes));
                     else Handle(verb + ":" + minutes);
                 }

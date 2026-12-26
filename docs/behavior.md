@@ -12,7 +12,7 @@ Up to three timers can exist at once, one per type, in order **hold**, **sleep**
 
 ## Time syntax
 
-A plain integer is relative minutes (`60` = in 60 minutes). Any separator `.`, `-`, or `:` means an absolute clock time (`22.50`, `22-50`, `22:50`); if that time has already passed today, tomorrow is used. Explicit `at|after|until|for` prefixes are optional.
+A plain integer is relative minutes (`60` = in 60 minutes). Any separator `.`, `-`, `:`, or `,` means an absolute clock time (`22.50`, `22-50`, `22:50`, `22,50`); if that time has already passed today, tomorrow is used. Explicit `at|after|until|for` prefixes are optional.
 
 ## Aliases
 
@@ -37,14 +37,31 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 
 ## Time picker interaction
 
-- One dialog handles both relative duration ("In") and absolute clock time ("At"); the menu item preselects the mode, and a switch inside the dialog changes it. Switching preserves the intended moment: duration becomes the clock time now + duration, and clock time becomes the rounded duration until that moment.
-- Direct entry in the Hours/Minutes fields selects the current value on focus; two typed hour digits move focus to minutes; Enter submits and Esc cancels.
-- Values snap to the nearest 10 minutes. Clock times stay within one day and roll to tomorrow when the chosen time has already passed; relative durations clamp to 0..24 hours.
-- The slider and `-10 min` / `+10 min` buttons step by 10 minutes. In relative mode the slider spans 0..24 hours. In clock mode it spans the next 24 hours starting from the next upcoming 10-minute mark: moving left moves the moment earlier and stops there instead of jumping to tomorrow, and stepping never escapes the window. Quick `30 min`, `1 hour`, `2 hours`, and `3 hours` presets appear in relative mode only.
-- A live preview shows the resulting clock time and relative offset or duration on one line.
-- Opening in clock mode starts at now + 1 hour rounded to the nearest 10 minutes. Opening in relative mode uses the remembered value if remembering is enabled, otherwise the default (90 min for hold, 60 min for sleep/awake).
-- The "Remember last value" checkbox appears in relative mode and is checked by default; submitting a relative value with it checked stores that timer's duration, and unchecking it deletes the stored duration.
+- Each timer group has one `set...` (`настроить...`) item that opens the same compact dialog; there are no separate dialogs or mode switches. The dialog always shows both representations of the same moment:
+  - the input field labeled `At` (`В`), normally showing the concrete target time in 24-hour `HH:mm`;
+  - the day (`Today` / `Tomorrow`, `Сегодня` / `Завтра`) directly after the time field;
+  - a caption under it with only the relative duration in hours and minutes (`in 1 h 30 min`);
+  - a slider, `-10 min` / `+10 min` buttons, and `30 min` / `1 hour` / `2 hours` / `3 hours` / `5 hours` presets that adjust that duration; the time field updates to match.
+- The input field accepts both formats with the same contract as the CLI: plain digits are relative minutes (`25` = 25 minutes, `365` = 6 h 5 min, shown in hours in the caption), while a value with a separator is clock time (`22:50`). Dot, comma, dash, and colon are all accepted as separators; `.`, `,`, and `-` are converted to `:` immediately while typing. The field is limited to 5 characters; invalid or incomplete input disables OK and shows a short error hint.
+- Clock input preserves the exact minute, requires hours 00..23 and minutes 00..59, and rolls a passed time to tomorrow. Typing a separator on an empty field starts from `0:`; a repeated separator is ignored instead of creating a second colon (for example `0..2` becomes `0:2`, normalized to `00:02` on commit). Leaving the field normalizes any valid value to `HH:mm` without changing whether it was entered as relative minutes or clock time.
+- Typing anywhere outside the input field feeds a single timed quick entry with the same grammar as the field: digits are relative minutes (`25` = 25 minutes, `365` = 6 h 5 min, limited to 4 digits and 1..1440), while a separator switches the same entry to clock time (`22.50`, `22,50`, `22-50`, or `22:50` complete as `22:50`) and keeps the input field unfocused. Separators typed outside the field are converted to `:` in the quick entry too. Clock and duration stay synchronized in both directions, and Backspace edits the quick entry.
+- Quick entry outside the field resets after 2 seconds without typing, or after the dialog loses focus or another control is used: the next digit starts a new entry instead of appending. A small rounded pill indicator at the bottom-left beside the action buttons fills on each keystroke and drains over those 2 seconds; an incomplete or invalid quick entry restores the previous valid value when it expires, while a valid one is kept. Clicking anywhere outside the input field drops its focus (and normalizes a valid value), returning to timed quick entry; while the input field is focused, the timeout does not run and the indicator is empty.
+- A bordered hint card at the bottom explains the two input forms with examples: `You can type a value: 22:50 — clock time · 25 or 365 — minutes` (localized).
+- Enter submits a valid value; Esc cancels.
+- The dialog opens with the remembered relative duration (or the default: 90 min for hold, 60 min for sleep/awake) already shown as both duration and clock time.
+- Relative durations are remembered automatically per timer when submitted from relative input (typed minutes, slider, presets, or ±10); the next opening restores that duration. A value set only as clock time leaves the remembered relative duration unchanged.
 
 ## Persistence
 
-Language, icon theme, and remembered relative durations are stored per user in the application data directory. Missing or invalid stored values fall back to defaults (system language, color theme, enabled remembering).
+Language, icon theme, and remembered relative durations are stored per user in the application data directory. Remembering is automatic per timer, with no checkbox; legacy `remember_*` flags are dropped on startup. Missing or invalid stored values fall back to defaults (system language, color theme, default durations).
+
+## System footprint
+
+Everything the utility can leave behind is named with `pcoffee` or lives under the `pcoffee` folder:
+
+- `%LOCALAPPDATA%\pcoffee\settings.txt` — user preferences and remembered durations.
+- Scheduled task `pcoffee-awake` — exists only while an awake timer is armed; remove with `pc awake reset` (elevated).
+- Control pipe `Local\Pcoffee_<SID>` — exists only while the tray is running.
+- Temporary `wake-task.xml` inside the `pcoffee` folder — removed after scheduling.
+
+To remove all traces: `pc exit`, `pc awake reset` (if a wake timer was armed), then delete `%LOCALAPPDATA%\pcoffee`.

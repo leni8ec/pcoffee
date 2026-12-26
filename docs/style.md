@@ -15,16 +15,18 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 ## Tray menu layout
 
 - First item: the tray toggle with the current state (`ON` / `OFF`), with no parenthetical hint, followed by a separator.
-- Top-level timer groups appear in order `Hold`, `Sleep`, `Awake`. Submenu item labels stay lowercase (`at...`, `after...`, `until...`, `for...`); duration presets read like `for 30 min` / `after 30 min`.
-- Each timer group starts with `Reset` (disabled when that group has no timer), then a separator, custom pickers, a separator, and presets.
+- Top-level timer groups appear in hold > sleep > awake order and are localized (`Hold` / `Sleep` / `Awake` in English; `Не спать` / `Усыпить` / `Разбудить` in Russian). Submenu item labels stay lowercase; each group has one custom item `set...` (`настроить...`) opening the shared picker, and duration presets read like `for 30 min` / `after 30 min`.
+- Each timer group starts with `Reset` (disabled when that group has no timer), then a separator, `set...`, a separator, and presets.
 - An active group gets a clock suffix on its top-level label (never a prefix, so the text does not shift).
 - Below the groups: separator, display, theme, language, separator, Sleep now, Exit. Unavailable admin-only awake actions are disabled and marked where space allows.
 
 ## Time picker dialog
 
-- One dark, compact dialog for both relative duration and absolute clock time, with a two-option mode switch at the top. Relative mode adds quick presets and the remember checkbox; clock mode hides them and stays shorter.
-- Direct Hours/Minutes entry is the primary action, with a single-line live preview, a slider flanked by `-10 min` / `+10 min` buttons, and compact action buttons. Exact placement, sizing, and palette belong to the dialog implementation.
-- Layout scales for the display DPI, keeps Russian labels unclipped, and supports keyboard-only use.
+- One dark, compact dialog for both relative duration and clock time; no mode switch, separate dialogs, or remember checkbox. The window title names the timer scope: `Hold · Set time`, `Sleep · Set time`, `Awake · Set time` (`Не спать · Настроить время`, `Сон · Настроить время`, `Пробуждение · Настроить время`).
+- Top row: `At` (`В`), a large clock-time field, and the day (`Today` / `Tomorrow`, `Сегодня` / `Завтра`) directly after the time. Below it, a centered caption shows only the relative duration in hours and minutes (`in 1 h 30 min` / `через 1 ч 30 мин`).
+- Controls: a slider flanked by `-10 min` / `+10 min` buttons, then five evenly distributed quick presets (`30 min`, `1 hour`, `2 hours`, `3 hours`, `5 hours`), then a bordered hint card at the bottom with an info icon and two lines: `You can type a value:` followed by `22:50 — clock time · 25 or 365 — minutes` (localized). Buttons, the input field, and the hint card use soft rounded corners consistent with the countdown pill.
+- Bottom row: a small rounded countdown pill at the left and compact rounded OK/Cancel buttons at the right. The pill fills on each quick-entry keystroke and drains over the 2-second input timeout; it stays empty while the input field is focused. The layout height stays stable. Exact placement, sizing, and palette belong to the dialog implementation.
+- Layout scales for the display DPI, keeps Russian labels and hints unclipped, and supports keyboard-only use. Digits typed outside the input field always feed the duration entry.
 
 ## Text and localization conventions
 

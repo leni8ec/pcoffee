@@ -1,17 +1,22 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 
 namespace Pcoffee
 {
-    // Compact unified time picker: switch between relative duration and absolute clock time.
+    // Compact time picker: concrete clock time, relative duration controls, and a short hint.
     internal sealed class TimePickerForm : Form
     {
         private static readonly Color BgColor = Color.FromArgb(32, 32, 32);
         private static readonly Color TextColor = Color.FromArgb(240, 240, 240);
         private static readonly Color MutedColor = Color.FromArgb(184, 184, 184);
+        private static readonly Color ErrorColor = Color.FromArgb(230, 160, 120);
         private static readonly Color InputColor = Color.FromArgb(48, 48, 48);
+        private static readonly Color CardColor = Color.FromArgb(42, 42, 42);
+        private static readonly Color CardBorderColor = Color.FromArgb(62, 62, 62);
         private static readonly Color AccentColor = Color.FromArgb(169, 113, 69);
         private static readonly Color AccentHover = Color.FromArgb(184, 125, 80);
         private static readonly Color AccentDown = Color.FromArgb(142, 93, 58);
@@ -21,62 +26,54 @@ namespace Pcoffee
 
         private const int DialogWidth = 320;
         private const int MarginX = 18;
-        private const int TabGap = 4;
-        private const int TabHeight = 28;
-        private const int FieldWidth = 64;
-        private const int ColonWidth = 16;
+        private const int MaxMinutes = 1440;
+        internal const double InputIdleResetSeconds = 2.0;
 
-        private readonly NumericUpDown _hours;
-        private readonly NumericUpDown _minutes;
-        private readonly Label _colon;
+        private readonly Label _fieldAt;
+        private readonly RoundedPanel _targetBox;
+        private readonly TextBox _target;
+        private readonly Label _day;
+        private readonly Label _caption;
         private readonly TrackBar _slider;
-        private readonly Label _preview;
-        private readonly Button _modeRelative;
-        private readonly Button _modeAbsolute;
         private readonly Button _stepBack;
         private readonly Button _stepForward;
         private readonly Button _ok;
         private readonly Button _cancel;
         private readonly Button[] _chipButtons;
         private readonly int[] _chipMinutes;
-        private readonly CheckBox _remember;
-        private Font _fieldFont;
-        private Font _previewFont;
-        private readonly bool _showRemember;
+        private readonly RoundedPanel _hintPanel;
+        private readonly Label _hintIcon;
+        private readonly Label _hintText;
+        private readonly CountdownBar _countdown;
+        private readonly System.Windows.Forms.Timer _countdownTimer;
+        private readonly Stopwatch _countdownWatch = new Stopwatch();
         private readonly DateTime _now;
-        private readonly DateTime _baseTime;
         private readonly float _scale;
-        private bool _relative;
+        private Font _targetFont;
+        private Font _hintFont;
+        private Font _captionFont;
+        private Bitmap _hintIconImage;
         private bool _updating;
         private bool _accepted;
-        private int _hourDigits;
+        private bool _relative;
+        private int _durationMinutes;
+        private DateTime _targetTime;
+        private string _error;
+        private string _quickBuffer = "";
+        private int _quickBackupDuration;
+        private DateTime _quickBackupTarget;
+        private bool _quickBackupRelative;
+        private DateTime _lastInputUtc = DateTime.MinValue;
 
-        public bool RememberChecked { get { return _remember != null && _remember.Checked; } }
-        public bool IsRelative { get { return _relative; } }
+        public bool IsValid { get { return _error == null; } }
+        public bool IsRelative { get { return _error == null && _relative; } }
+        public int DurationMinutes { get { return _error == null ? _durationMinutes : 0; } }
+        public DateTime ClockTime { get { return _targetTime; } }
+        internal double CountdownFraction { get { return _countdown.Fraction; } }
 
-        public int DurationMinutes
-        {
-            get { return SnapToTen(RawTotal()); }
-        }
-
-        public DateTime ClockTime
-        {
-            get
-            {
-                int clock = ClockMinutes();
-                return TimeSpec.NextClock(clock / 60, clock % 60, _now);
-            }
-        }
-
-        public TimePickerForm(string title, string hourLabel, string minuteLabel,
-                              bool absolute, DateTime now, int initialMinutes,
-                              bool showRemember, string rememberLabel, bool rememberChecked,
-                              Action<bool> onRememberChanged = null)
+        public TimePickerForm(string title, DateTime now, int initialMinutes)
         {
             _now = now;
-            _baseTime = NextTenMark(now);
-            _relative = !absolute;
-            _showRemember = showRemember;
             _updating = true;
 
             Text = title;
@@ -95,58 +92,92 @@ namespace Pcoffee
             using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
                 _scale = screen.DpiX / 96f;
 
-            _fieldFont = new Font(Font.FontFamily, 14f, FontStyle.Bold);
-            _previewFont = new Font(Font.FontFamily, 10f, FontStyle.Regular);
+            _targetFont = new Font(Font.FontFamily, 18f, FontStyle.Bold);
+            _hintFont = new Font(Font.FontFamily, 8.5f, FontStyle.Regular);
+            _captionFont = new Font(Font.FontFamily, 9.5f, FontStyle.Regular);
 
-            _modeRelative = MakeFlatButton(Loc.T("modeIn"), InputColor, NeutralHover, NeutralDown);
-            _modeAbsolute = MakeFlatButton(Loc.T("modeAt"), InputColor, NeutralHover, NeutralDown);
-            _modeRelative.Click += delegate { SetMode(true); };
-            _modeAbsolute.Click += delegate { SetMode(false); };
+            _fieldAt = new Label();
+            _fieldAt.Text = Loc.T("fieldAt");
+            _fieldAt.AutoSize = false;
+            _fieldAt.BackColor = BgColor;
+            _fieldAt.ForeColor = MutedColor;
+            _fieldAt.Font = _captionFont;
+            _fieldAt.TextAlign = ContentAlignment.MiddleLeft;
+            _fieldAt.UseMnemonic = false;
 
-            _hours = MakeSpin(0, _relative ? 24 : 23, 0);
-            _minutes = MakeSpin(0, 59, 0);
-            _hours.AccessibleName = hourLabel;
-            _minutes.AccessibleName = minuteLabel;
+            _targetBox = new RoundedPanel(InputColor, CardBorderColor, S(6));
+            _target = new TextBox();
+            _target.Font = _targetFont;
+            _target.BackColor = InputColor;
+            _target.ForeColor = Color.White;
+            _target.BorderStyle = BorderStyle.None;
+            _target.TextAlign = HorizontalAlignment.Center;
+            _target.MaxLength = 5;
+            _target.AccessibleName = Loc.T("timeInput");
+            _targetBox.Controls.Add(_target);
+            _target.TextChanged += delegate { if (!_updating) ParseTargetText(); };
+            _target.Enter += delegate
+            {
+                _targetBox.BorderColor = AccentColor;
+                _targetBox.Invalidate();
+                _target.SelectAll();
+                _quickBuffer = "";
+                StopCountdown();
+            };
+            _target.Leave += delegate
+            {
+                _targetBox.BorderColor = CardBorderColor;
+                _targetBox.Invalidate();
+                _quickBuffer = "";
+                StopCountdown();
+                if (_error == null) SetTargetText(_targetTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+            };
+            _target.KeyPress += delegate(object sender, KeyPressEventArgs e)
+            {
+                if (char.IsControl(e.KeyChar)) return;
+                if (e.KeyChar == '.' || e.KeyChar == ',' || e.KeyChar == '-' || e.KeyChar == ':')
+                {
+                    e.Handled = true;
+                    InsertClockSeparator();
+                    return;
+                }
+                if (!char.IsDigit(e.KeyChar)) e.Handled = true;
+            };
 
-            _colon = new Label();
-            _colon.Text = ":";
-            _colon.AutoSize = false;
-            _colon.BackColor = BgColor;
-            _colon.ForeColor = MutedColor;
-            _colon.Font = _fieldFont;
-            _colon.TextAlign = ContentAlignment.MiddleCenter;
-            _colon.UseMnemonic = false;
+            _day = new Label();
+            _day.AutoSize = false;
+            _day.BackColor = BgColor;
+            _day.ForeColor = MutedColor;
+            _day.Font = _captionFont;
+            _day.TextAlign = ContentAlignment.MiddleLeft;
+            _day.UseMnemonic = false;
 
-            _preview = new Label();
-            _preview.AutoSize = false;
-            _preview.BackColor = BgColor;
-            _preview.ForeColor = MutedColor;
-            _preview.Font = _previewFont;
-            _preview.TextAlign = ContentAlignment.MiddleCenter;
-            _preview.AutoEllipsis = true;
-            _preview.UseMnemonic = false;
+            _caption = new Label();
+            _caption.AutoSize = false;
+            _caption.BackColor = BgColor;
+            _caption.ForeColor = MutedColor;
+            _caption.Font = _captionFont;
+            _caption.TextAlign = ContentAlignment.MiddleCenter;
+            _caption.AutoEllipsis = true;
+            _caption.UseMnemonic = false;
 
             _slider = new TrackBar();
             _slider.AutoSize = false;
-            _slider.Minimum = 0;
-            _slider.Maximum = _relative ? 144 : 143;
+            _slider.Minimum = 1;
+            _slider.Maximum = MaxMinutes;
             _slider.TickStyle = TickStyle.None;
-            _slider.SmallChange = 1;
-            _slider.LargeChange = 1;
+            _slider.SmallChange = 10;
+            _slider.LargeChange = 10;
             _slider.BackColor = BgColor;
             _slider.ForeColor = TextColor;
             _slider.AccessibleName = Loc.T("slider");
+            _slider.Enter += delegate { ResetQuickEntry(); };
+            _slider.MouseDown += delegate { ResetQuickEntry(); };
             _slider.ValueChanged += delegate
             {
                 if (_updating) return;
-                _updating = true;
-                try
-                {
-                    if (_relative) SetRelativeFields(_slider.Value * 10);
-                    else SetAbsoluteFromIndex(_slider.Value);
-                }
-                finally { _updating = false; }
-                UpdatePreview();
+                ResetQuickEntry();
+                ApplyRelativeMinutes(_slider.Value);
             };
 
             _stepBack = MakeFlatButton(Loc.T("stepMinus"), InputColor, NeutralHover, NeutralDown);
@@ -163,66 +194,84 @@ namespace Pcoffee
                 Close();
             };
 
-            string[] chipKeys = { "m30", "h1", "h2", "h3" };
-            int[] chipValues = { 30, 60, 120, 180 };
+            string[] chipKeys = { "m30", "h1", "h2", "h3", "h5" };
+            int[] chipValues = { 30, 60, 120, 180, 300 };
             _chipButtons = new Button[chipValues.Length];
             _chipMinutes = new int[chipValues.Length];
             for (int i = 0; i < chipValues.Length; i++)
             {
                 int preset = chipValues[i];
                 Button chip = MakeFlatButton(Loc.T(chipKeys[i]), InputColor, NeutralHover, NeutralDown);
-                chip.Click += delegate { ApplyRelativeTotal(preset); };
+                chip.Click += delegate
+                {
+                    ResetQuickEntry();
+                    ApplyRelativeMinutes(preset);
+                };
                 _chipButtons[i] = chip;
                 _chipMinutes[i] = preset;
             }
 
-            if (showRemember)
-            {
-                _remember = new CheckBox();
-                _remember.Text = rememberLabel ?? "";
-                _remember.Checked = rememberChecked;
-                _remember.AutoSize = false;
-                _remember.FlatStyle = FlatStyle.Flat;
-                _remember.BackColor = BgColor;
-                _remember.ForeColor = TextColor;
-                _remember.CheckAlign = ContentAlignment.MiddleLeft;
-                _remember.TextAlign = ContentAlignment.MiddleLeft;
-                _remember.AutoEllipsis = true;
-                _remember.UseMnemonic = false;
-                if (onRememberChanged != null)
-                    _remember.CheckedChanged += delegate { onRememberChanged(_remember.Checked); };
-            }
+            _hintPanel = new RoundedPanel(CardColor, CardBorderColor, S(8));
+
+            _hintIconImage = MakeInfoIcon(S(18));
+            _hintIcon = new Label();
+            _hintIcon.AutoSize = false;
+            _hintIcon.BackColor = CardColor;
+            _hintIcon.Image = _hintIconImage;
+            _hintIcon.ImageAlign = ContentAlignment.MiddleCenter;
+            _hintIcon.UseMnemonic = false;
+
+            _hintText = new Label();
+            _hintText.Text = Loc.T("inputHint");
+            _hintText.AutoSize = false;
+            _hintText.BackColor = CardColor;
+            _hintText.ForeColor = MutedColor;
+            _hintText.Font = _hintFont;
+            _hintText.TextAlign = ContentAlignment.MiddleLeft;
+            _hintText.UseMnemonic = false;
+
+            _hintPanel.Controls.Add(_hintIcon);
+            _hintPanel.Controls.Add(_hintText);
+
+            _countdown = new CountdownBar();
+            _countdown.Name = "inputCountdown";
+            _countdown.Size = new Size(S(72), S(8));
+
+            _countdownTimer = new System.Windows.Forms.Timer();
+            _countdownTimer.Interval = 20;
+            _countdownTimer.Tick += delegate { UpdateCountdown(); };
 
             Control[] controls = new Control[]
             {
-                _modeRelative, _modeAbsolute, _hours, _colon, _minutes, _preview,
-                _stepBack, _slider, _stepForward, _ok, _cancel
+                _fieldAt, _targetBox, _day, _caption, _stepBack, _slider, _stepForward,
+                _hintPanel, _countdown, _ok, _cancel
             };
             Controls.AddRange(controls);
             for (int i = 0; i < _chipButtons.Length; i++) Controls.Add(_chipButtons[i]);
-            if (_remember != null) Controls.Add(_remember);
+            MouseDown += delegate { ReleaseFieldFocus(); };
+            foreach (Control c in new Control[] { _fieldAt, _day, _caption, _hintPanel, _hintIcon, _hintText, _countdown })
+                c.MouseDown += delegate { ReleaseFieldFocus(); };
 
-            _modeRelative.TabIndex = 0;
-            _modeAbsolute.TabIndex = 1;
-            _hours.TabIndex = 2;
-            _minutes.TabIndex = 3;
-            _slider.TabIndex = 4;
-            _stepBack.TabIndex = 5;
-            _stepForward.TabIndex = 6;
-            for (int i = 0; i < _chipButtons.Length; i++) _chipButtons[i].TabIndex = 7 + i;
-            if (_remember != null) _remember.TabIndex = 11;
-            _ok.TabIndex = 12;
-            _cancel.TabIndex = 13;
+            _target.TabIndex = 0;
+            _slider.TabIndex = 1;
+            _stepBack.TabIndex = 2;
+            _stepForward.TabIndex = 3;
+            for (int i = 0; i < _chipButtons.Length; i++) _chipButtons[i].TabIndex = 4 + i;
+            _ok.TabIndex = 9;
+            _cancel.TabIndex = 10;
 
             AcceptButton = _ok;
             CancelButton = _cancel;
 
-            WireSpin(_hours);
-            WireSpin(_minutes);
-
             KeyDown += delegate(object sender, KeyEventArgs e)
             {
-                if (e.KeyCode == Keys.Escape)
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    AcceptDialog();
+                }
+                else if (e.KeyCode == Keys.Escape)
                 {
                     e.Handled = true;
                     e.SuppressKeyPress = true;
@@ -230,150 +279,441 @@ namespace Pcoffee
                     Close();
                 }
             };
-
-            Shown += delegate
+            KeyPress += OnGlobalKeyPress;
+            Deactivate += delegate
             {
-                _hours.Focus();
-                _hours.Select(0, _hours.Text.Length);
+                ReleaseFieldFocus();
+                _quickBuffer = "";
+                StopCountdown();
             };
+            Shown += delegate { ActiveControl = null; };
 
-            try
-            {
-                if (_relative)
-                {
-                    SetRelativeFields(SnapToTen(initialMinutes));
-                }
-                else
-                {
-                    DateTime target = _now.AddMinutes((double)initialMinutes);
-                    int clock = SnapToTen(target.Hour * 60 + target.Minute) % 1440;
-                    SetAbsoluteFields(clock);
-                }
-            }
-            finally { _updating = false; }
-
-            UpdateModeVisuals();
             UpdateLayout();
-            UpdatePreview();
+            _updating = false;
+            ApplyRelativeMinutes(initialMinutes);
         }
 
-        private static DateTime NextTenMark(DateTime now)
+        internal static bool ShouldRestartEntry(DateTime lastInputUtc, DateTime nowUtc)
         {
-            DateTime t = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
-            int add = 10 - (t.Minute % 10);
-            return t.AddMinutes(add);
+            if (lastInputUtc == DateTime.MinValue) return true;
+            return (nowUtc - lastInputUtc).TotalSeconds >= InputIdleResetSeconds;
         }
 
-        private static int SnapToTen(int totalMinutes)
+        private void InsertClockSeparator()
         {
-            int clamped = Math.Max(0, Math.Min(1440, totalMinutes));
-            int snapped = ((clamped + 5) / 10) * 10;
-            return Math.Max(0, Math.Min(1440, snapped));
-        }
-
-        private static int ReadField(NumericUpDown spin, int min, int max)
-        {
-            int parsed;
-            if (int.TryParse(spin.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
-                return Math.Max(min, Math.Min(max, parsed));
-            return Math.Max(min, Math.Min(max, (int)spin.Value));
-        }
-
-        private int RawTotal()
-        {
-            int h = ReadField(_hours, (int)_hours.Minimum, (int)_hours.Maximum);
-            int m = ReadField(_minutes, 0, 59);
-            return h * 60 + m;
-        }
-
-        private int ClockMinutes()
-        {
-            return SnapToTen(RawTotal()) % 1440;
-        }
-
-        private int SliderIndexForClock(int clockMinutes)
-        {
-            DateTime target = TimeSpec.NextClock(clockMinutes / 60, clockMinutes % 60, _now);
-            int steps = (int)Math.Round((target - _baseTime).TotalMinutes / 10.0);
-            return Math.Max(0, Math.Min(143, steps));
-        }
-
-        // Callers already hold _updating for slider/field synchronization.
-        private void SetRelativeFields(int totalMinutes)
-        {
-            int total = Math.Max(0, Math.Min(1440, totalMinutes));
-            _hours.Value = total / 60;
-            _minutes.Value = total % 60;
-            _slider.Value = total / 10;
-        }
-
-        private void SetAbsoluteFields(int clockMinutes)
-        {
-            int clock = ((clockMinutes % 1440) + 1440) % 1440;
-            _hours.Value = clock / 60;
-            _minutes.Value = clock % 60;
-            _slider.Value = SliderIndexForClock(clock);
-        }
-
-        private void SetAbsoluteFromIndex(int index)
-        {
-            DateTime target = _baseTime.AddMinutes(index * 10);
-            _hours.Value = target.Hour;
-            _minutes.Value = target.Minute;
-        }
-
-        private void SetMode(bool relative)
-        {
-            if (_relative == relative) return;
-            int value;
-            if (relative)
-            {
-                DateTime target = ClockTime;
-                value = (int)Math.Round((target - _now).TotalMinutes / 10.0) * 10;
-                value = Math.Max(0, Math.Min(1440, value));
-            }
-            else
-            {
-                int duration = SnapToTen(RawTotal());
-                DateTime target = _now.AddMinutes(duration);
-                value = SnapToTen(target.Hour * 60 + target.Minute) % 1440;
-            }
-            _relative = relative;
+            int start = _target.SelectionStart;
+            int len = _target.SelectionLength;
+            string text = _target.Text ?? "";
+            if (start > text.Length) start = text.Length;
+            if (start + len > text.Length) len = text.Length - start;
+            string before = text.Substring(0, start);
+            string after = text.Substring(start + len);
+            string remaining = before + after;
+            if (len == 0 && remaining.IndexOf(':') >= 0) return;
+            if (before.EndsWith(":")) return;
+            if (before.Length == 0 || !char.IsDigit(before[before.Length - 1]))
+                before = before + "0";
+            string candidate = before + ":" + after;
+            if (candidate.Length > _target.MaxLength)
+                candidate = candidate.Substring(0, _target.MaxLength);
             _updating = true;
             try
             {
-                if (relative)
+                _target.Text = candidate;
+                _target.SelectionStart = Math.Min(candidate.Length, before.Length + 1);
+                _target.SelectionLength = 0;
+            }
+            finally { _updating = false; }
+            ParseTargetText();
+        }
+
+        private Bitmap MakeInfoIcon(int size)
+        {
+            Bitmap bmp = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(CardColor);
+                using (SolidBrush accent = new SolidBrush(AccentColor))
+                    g.FillEllipse(accent, 0, 0, size - 1, size - 1);
+                using (Font font = new Font(Font.FontFamily, size * 0.58f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush white = new SolidBrush(Color.White))
+                using (StringFormat format = new StringFormat())
                 {
-                    _hours.Maximum = 24;
-                    _slider.Maximum = 144;
-                    SetRelativeFields(value);
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    g.DrawString("i", font, white, new RectangleF(0, 0, size, size - 1), format);
+                }
+            }
+            return bmp;
+        }
+
+        private void MarkTyped()
+        {
+            _lastInputUtc = DateTime.UtcNow;
+            _countdownWatch.Restart();
+            _countdown.Fraction = 1.0;
+            if (!_countdownTimer.Enabled) _countdownTimer.Start();
+        }
+
+        private void StopCountdown()
+        {
+            _countdownTimer.Stop();
+            _countdownWatch.Reset();
+            _lastInputUtc = DateTime.MinValue;
+            _countdown.Fraction = 0;
+        }
+
+        private void UpdateCountdown()
+        {
+            if (!_countdownWatch.IsRunning)
+            {
+                StopCountdown();
+                return;
+            }
+            double elapsed = _countdownWatch.Elapsed.TotalSeconds;
+            double remaining = 1.0 - elapsed / InputIdleResetSeconds;
+            if (remaining <= 0)
+            {
+                _countdownTimer.Stop();
+                _countdownWatch.Reset();
+                _countdown.Fraction = 0;
+                _lastInputUtc = DateTime.MinValue;
+                if (_quickBuffer.Length > 0)
+                {
+                    bool hadError = _error != null;
+                    _quickBuffer = "";
+                    if (hadError)
+                    {
+                        RestoreQuickBackup();
+                    }
+                    else
+                    {
+                        SetTargetText(_targetTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+                        UpdateState();
+                    }
+                }
+                return;
+            }
+            _countdown.Fraction = remaining;
+        }
+
+        private void ReleaseFieldFocus()
+        {
+            if (_target.Focused || ActiveControl == _target)
+            {
+                ActiveControl = null;
+                _quickBuffer = "";
+                StopCountdown();
+                return;
+            }
+            if (_quickBuffer.Length > 0)
+            {
+                bool hadError = _error != null;
+                _quickBuffer = "";
+                StopCountdown();
+                if (hadError)
+                {
+                    RestoreQuickBackup();
                 }
                 else
                 {
-                    _hours.Maximum = 23;
-                    _slider.Maximum = 143;
-                    SetAbsoluteFields(value);
+                    SetTargetText(_targetTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+                    UpdateState();
                 }
             }
+        }
+
+        private void ResetQuickEntry()
+        {
+            bool hadError = _error != null && _quickBuffer.Length > 0;
+            _quickBuffer = "";
+            StopCountdown();
+            if (hadError) RestoreQuickBackup();
+            if (_target.Focused) _target.SelectAll();
+        }
+
+        private void SnapshotQuickEntry()
+        {
+            _quickBackupDuration = _durationMinutes;
+            _quickBackupTarget = _targetTime;
+            _quickBackupRelative = _relative;
+        }
+
+        private void RestoreQuickBackup()
+        {
+            _durationMinutes = _quickBackupDuration;
+            _targetTime = _quickBackupTarget;
+            _relative = _quickBackupRelative;
+            _error = null;
+            _updating = true;
+            try
+            {
+                if (_slider.Value != _durationMinutes) _slider.Value = _durationMinutes;
+                _target.Text = _targetTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            }
             finally { _updating = false; }
-            UpdateModeVisuals();
-            UpdateLayout();
-            UpdatePreview();
+            UpdateState();
         }
 
-        private void UpdateModeVisuals()
+        private void SetTargetText(string text)
         {
-            StyleModeButton(_modeRelative, _relative);
-            StyleModeButton(_modeAbsolute, !_relative);
-            for (int i = 0; i < _chipButtons.Length; i++) _chipButtons[i].Visible = _relative;
-            if (_remember != null) _remember.Visible = _relative && _showRemember;
+            _updating = true;
+            try { _target.Text = text; }
+            finally { _updating = false; }
         }
 
-        private static void StyleModeButton(Button button, bool selected)
+        private void ApplyRelativeMinutes(int minutes)
         {
-            button.BackColor = selected ? AccentColor : InputColor;
-            button.FlatAppearance.MouseOverBackColor = selected ? AccentHover : NeutralHover;
-            button.FlatAppearance.MouseDownBackColor = selected ? AccentDown : NeutralDown;
+            if (minutes < 1)
+            {
+                _error = Loc.T("inputInvalid");
+                UpdateState();
+                return;
+            }
+            if (minutes > MaxMinutes)
+            {
+                _error = Loc.T("inputTooLong");
+                UpdateState();
+                return;
+            }
+            _relative = true;
+            _durationMinutes = minutes;
+            _targetTime = _now.AddMinutes(minutes);
+            _error = null;
+            _updating = true;
+            try
+            {
+                if (_slider.Value != minutes) _slider.Value = minutes;
+                _target.Text = _targetTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            }
+            finally { _updating = false; }
+            UpdateState();
+        }
+
+        private void ParseTargetText()
+        {
+            string raw = (_target.Text ?? "").Trim();
+            bool absolute;
+            int minutes;
+            DateTime clock;
+            if (raw.Length == 0)
+            {
+                _error = Loc.T("timeInvalid");
+                UpdateState();
+                return;
+            }
+            if (!TimeSpec.TryParse(raw, _now, out absolute, out minutes, out clock))
+            {
+                bool hasSeparator = raw.IndexOfAny(new[] { '.', ',', '-', ':' }) >= 0;
+                bool allDigits = true;
+                foreach (char c in raw) if (!char.IsDigit(c)) allDigits = false;
+                _error = Loc.T(hasSeparator || !allDigits ? "timeInvalid" : "inputInvalid");
+                UpdateState();
+                return;
+            }
+            if (absolute)
+            {
+                _relative = false;
+                _targetTime = clock;
+                int duration = (int)Math.Round((_targetTime - _now).TotalMinutes);
+                _durationMinutes = Math.Max(1, Math.Min(MaxMinutes, duration));
+            }
+            else
+            {
+                if (minutes > MaxMinutes)
+                {
+                    _error = Loc.T("inputTooLong");
+                    UpdateState();
+                    return;
+                }
+                _relative = true;
+                _durationMinutes = minutes;
+                _targetTime = _now.AddMinutes(minutes);
+            }
+            _error = null;
+            _updating = true;
+            try
+            {
+                if (_slider.Value != _durationMinutes) _slider.Value = _durationMinutes;
+            }
+            finally { _updating = false; }
+            UpdateState();
+        }
+
+        private void UpdateState()
+        {
+            if (_error != null)
+            {
+                _day.Text = "";
+                _caption.ForeColor = ErrorColor;
+                _caption.Text = _error;
+            }
+            else
+            {
+                _day.Text = _targetTime.Date == _now.Date ? Loc.T("today") : Loc.T("tomorrow");
+                _caption.ForeColor = MutedColor;
+                _caption.Text = Loc.T("previewIn", FormatDuration(_durationMinutes));
+            }
+            _ok.Enabled = _error == null;
+            SetButtonPalette(_ok,
+                _error == null ? AccentColor : CancelColor,
+                _error == null ? AccentHover : NeutralHover,
+                _error == null ? AccentDown : NeutralDown);
+            int current = _error == null && _relative ? _durationMinutes : -1;
+            for (int i = 0; i < _chipButtons.Length; i++)
+            {
+                bool selected = current == _chipMinutes[i];
+                SetButtonPalette(_chipButtons[i],
+                    selected ? AccentColor : InputColor,
+                    selected ? AccentHover : NeutralHover,
+                    selected ? AccentDown : NeutralDown);
+            }
+        }
+
+        private static void SetButtonPalette(Button button, Color normal, Color hover, Color down)
+        {
+            RoundedButton rounded = button as RoundedButton;
+            if (rounded != null)
+            {
+                rounded.SetPalette(normal, hover, down);
+                return;
+            }
+            button.BackColor = normal;
+            button.FlatAppearance.MouseOverBackColor = hover;
+            button.FlatAppearance.MouseDownBackColor = down;
+        }
+
+        private static string FormatDuration(int totalMinutes)
+        {
+            int hours = totalMinutes / 60;
+            int minutes = totalMinutes % 60;
+            if (hours == 0) return Loc.T("durMin", minutes);
+            if (minutes == 0) return Loc.T("durHour", hours);
+            return Loc.T("durHM", hours, minutes);
+        }
+
+        private void StepTime(int deltaMinutes)
+        {
+            ResetQuickEntry();
+            int next = Math.Max(1, Math.Min(MaxMinutes, _durationMinutes + deltaMinutes));
+            ApplyRelativeMinutes(next);
+        }
+
+        private void OnGlobalKeyPress(object sender, KeyPressEventArgs e)
+        {
+            if (_target.Focused) return;
+            if (e.KeyChar == '\b')
+            {
+                e.Handled = true;
+                QuickBackspace();
+                return;
+            }
+            if (char.IsDigit(e.KeyChar))
+            {
+                e.Handled = true;
+                QuickDigit(e.KeyChar);
+                return;
+            }
+            if (e.KeyChar == '.' || e.KeyChar == ':' || e.KeyChar == '-' || e.KeyChar == ',')
+            {
+                e.Handled = true;
+                QuickSeparator();
+            }
+        }
+
+        private void QuickDigit(char digit)
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            if (ShouldRestartEntry(_lastInputUtc, nowUtc)) _quickBuffer = "";
+            if (_quickBuffer.Length == 0) SnapshotQuickEntry();
+            if (_quickBuffer.IndexOf(':') >= 0)
+            {
+                if (_quickBuffer.Length >= 5) return;
+                _quickBuffer += digit;
+                MarkTyped();
+                ShowQuickClockBuffer();
+                return;
+            }
+            if (_quickBuffer.Length >= 4) return;
+            _quickBuffer += digit;
+            MarkTyped();
+            int minutes;
+            if (!int.TryParse(_quickBuffer, NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes)) return;
+            if (minutes < 1)
+            {
+                _error = Loc.T("inputInvalid");
+                UpdateState();
+                return;
+            }
+            if (minutes > MaxMinutes)
+            {
+                _error = Loc.T("inputTooLong");
+                UpdateState();
+                return;
+            }
+            ApplyRelativeMinutes(minutes);
+        }
+
+        private void QuickSeparator()
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            if (ShouldRestartEntry(_lastInputUtc, nowUtc)) _quickBuffer = "";
+            if (_quickBuffer.IndexOf(':') >= 0) return;
+            if (_quickBuffer.Length == 0)
+            {
+                SnapshotQuickEntry();
+                _quickBuffer = "0";
+            }
+            _quickBuffer += ":";
+            MarkTyped();
+            ShowQuickClockBuffer();
+        }
+
+        private void ShowQuickClockBuffer()
+        {
+            _updating = true;
+            try { _target.Text = _quickBuffer; }
+            finally { _updating = false; }
+            ParseTargetText();
+        }
+
+        private void QuickBackspace()
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            if (ShouldRestartEntry(_lastInputUtc, nowUtc)) _quickBuffer = "";
+            if (_quickBuffer.Length == 0) return;
+            _quickBuffer = _quickBuffer.Substring(0, _quickBuffer.Length - 1);
+            if (_quickBuffer.Length == 0)
+            {
+                RestoreQuickBackup();
+                StopCountdown();
+                return;
+            }
+            MarkTyped();
+            if (_quickBuffer.IndexOf(':') >= 0)
+            {
+                ShowQuickClockBuffer();
+                return;
+            }
+            int minutes;
+            if (!int.TryParse(_quickBuffer, NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes)) return;
+            if (minutes < 1) _error = Loc.T("inputInvalid");
+            else if (minutes > MaxMinutes) _error = Loc.T("inputTooLong");
+            else { ApplyRelativeMinutes(minutes); return; }
+            UpdateState();
+        }
+
+        private void AcceptDialog()
+        {
+            if (_accepted || _error != null) return;
+            _accepted = true;
+            _quickBuffer = "";
+            StopCountdown();
+            SetTargetText(_targetTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+            UpdateState();
+            DialogResult = DialogResult.OK;
+            if (Visible) Close();
         }
 
         private void UpdateLayout()
@@ -381,29 +721,32 @@ namespace Pcoffee
             int dialogW = S(DialogWidth);
             int marginX = S(MarginX);
             int contentW = dialogW - marginX * 2;
-            int y = S(14);
-            int tabW = (contentW - S(TabGap)) / 2;
-            int tabH = S(TabHeight);
-            _modeRelative.Location = new Point(marginX, y);
-            _modeRelative.Size = new Size(tabW, tabH);
-            _modeAbsolute.Location = new Point(marginX + tabW + S(TabGap), y);
-            _modeAbsolute.Size = new Size(contentW - tabW - S(TabGap), tabH);
-            y += tabH + S(12);
+            int y = S(12);
 
-            int fieldH = _hours.PreferredHeight;
-            int startX = (dialogW - (S(FieldWidth) * 2 + S(ColonWidth))) / 2;
-            _hours.Location = new Point(startX, y);
-            _hours.Size = new Size(S(FieldWidth), fieldH);
-            _minutes.Location = new Point(startX + S(FieldWidth) + S(ColonWidth), y);
-            _minutes.Size = new Size(S(FieldWidth), fieldH);
-            _colon.Location = new Point(startX + S(FieldWidth), y);
-            _colon.Size = new Size(S(ColonWidth), fieldH);
-            y += fieldH + S(10);
+            int textH = _target.PreferredHeight;
+            int targetH = textH + S(8);
+            int fieldW = S(104);
+            int labelW = Math.Max(S(16), TextRenderer.MeasureText(_fieldAt.Text, _captionFont).Width + S(2));
+            int dayW = Math.Max(
+                TextRenderer.MeasureText(Loc.T("today"), _captionFont).Width,
+                TextRenderer.MeasureText(Loc.T("tomorrow"), _captionFont).Width) + S(2);
+            int gap = S(8);
+            int rowW = labelW + gap + fieldW + gap + dayW;
+            int startX = Math.Max(marginX, (dialogW - rowW) / 2);
+            _fieldAt.Location = new Point(startX, y);
+            _fieldAt.Size = new Size(labelW, targetH);
+            _targetBox.Location = new Point(startX + labelW + gap, y);
+            _targetBox.Size = new Size(fieldW, targetH);
+            _target.Location = new Point(S(3), (targetH - textH) / 2);
+            _target.Size = new Size(fieldW - S(6), textH);
+            _day.Location = new Point(startX + labelW + gap + fieldW + gap, y);
+            _day.Size = new Size(dayW, targetH);
+            y += targetH + S(4);
 
-            int previewH = _previewFont.Height + S(2);
-            _preview.Location = new Point(marginX, y);
-            _preview.Size = new Size(contentW, previewH);
-            y += previewH + S(10);
+            int captionH = _captionFont.Height + S(2);
+            _caption.Location = new Point(marginX, y);
+            _caption.Size = new Size(contentW, captionH);
+            y += captionH + S(8);
 
             int stepPad = S(12);
             int stepBackW = Math.Max(S(50), TextRenderer.MeasureText(_stepBack.Text, Font).Width + stepPad);
@@ -417,57 +760,62 @@ namespace Pcoffee
             _slider.Size = new Size(sliderW, sliderH);
             _stepForward.Location = new Point(marginX + contentW - stepForwardW, y);
             _stepForward.Size = new Size(stepForwardW, sliderH);
-            y += sliderH;
+            y += sliderH + S(8);
 
-            if (_relative)
+            int chipGap = S(5);
+            int chipH = Math.Max(S(24), Font.Height + S(10));
+            int totalNeed = 0;
+            int[] widths = new int[_chipButtons.Length];
+            for (int i = 0; i < _chipButtons.Length; i++)
             {
-                y += S(8);
-                int chipGap = S(6);
-                int chipH = Math.Max(S(24), Font.Height + S(10));
-                int totalNeed = 0;
-                int[] widths = new int[_chipButtons.Length];
-                for (int i = 0; i < _chipButtons.Length; i++)
-                {
-                    widths[i] = Math.Max(S(40), TextRenderer.MeasureText(_chipButtons[i].Text, Font).Width + S(12));
-                    totalNeed += widths[i];
-                }
-                totalNeed += chipGap * (_chipButtons.Length - 1);
-                if (totalNeed > contentW)
-                {
-                    int available = Math.Max(1, contentW - chipGap * (_chipButtons.Length - 1));
-                    int sum = 0;
-                    for (int i = 0; i < widths.Length; i++) sum += widths[i];
-                    int used = 0;
-                    for (int i = 0; i < widths.Length; i++)
-                    {
-                        int w = i == widths.Length - 1
-                            ? Math.Max(1, available - used)
-                            : Math.Max(1, widths[i] * available / Math.Max(1, sum));
-                        widths[i] = w;
-                        used += w;
-                    }
-                }
-                int x = marginX;
-                for (int i = 0; i < _chipButtons.Length; i++)
-                {
-                    _chipButtons[i].Location = new Point(x, y);
-                    _chipButtons[i].Size = new Size(widths[i], chipH);
-                    x += widths[i] + chipGap;
-                }
-                y += chipH;
+                widths[i] = Math.Max(S(38), TextRenderer.MeasureText(_chipButtons[i].Text, Font).Width + S(10));
+                totalNeed += widths[i];
             }
-
-            if (_remember != null && _relative)
+            totalNeed += chipGap * (_chipButtons.Length - 1);
+            if (totalNeed > contentW)
             {
-                y += S(10);
-                int rememberH = Math.Max(S(22), Font.Height + S(8));
-                _remember.Location = new Point(marginX, y);
-                _remember.Size = new Size(contentW, rememberH);
-                y += rememberH;
+                int available = Math.Max(1, contentW - chipGap * (_chipButtons.Length - 1));
+                int sum = 0;
+                for (int i = 0; i < widths.Length; i++) sum += widths[i];
+                int used = 0;
+                for (int i = 0; i < widths.Length; i++)
+                {
+                    int w = i == widths.Length - 1
+                        ? Math.Max(1, available - used)
+                        : Math.Max(1, widths[i] * available / Math.Max(1, sum));
+                    widths[i] = w;
+                    used += w;
+                }
             }
+            int x = marginX;
+            for (int i = 0; i < _chipButtons.Length; i++)
+            {
+                _chipButtons[i].Location = new Point(x, y);
+                _chipButtons[i].Size = new Size(widths[i], chipH);
+                x += widths[i] + chipGap;
+            }
+            y += chipH + S(10);
 
-            y += S(12);
+            int hintPad = S(9);
+            int iconW = S(20);
+            int hintGap = S(6);
+            int hintTextW = contentW - hintPad * 2 - iconW - hintGap;
+            Size hintSize = TextRenderer.MeasureText(_hintText.Text, _hintFont, new Size(hintTextW, 1000),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            int hintTextH = Math.Max(_hintFont.Height, hintSize.Height);
+            int hintH = hintTextH + hintPad * 2;
+            _hintPanel.Location = new Point(marginX, y);
+            _hintPanel.Size = new Size(contentW, hintH);
+            _hintIcon.Location = new Point(hintPad, hintPad);
+            _hintIcon.Size = new Size(iconW, hintTextH);
+            _hintText.Location = new Point(hintPad + iconW + hintGap, hintPad);
+            _hintText.Size = new Size(hintTextW, hintTextH);
+            y += hintH + S(10);
+
             int buttonH = Math.Max(S(28), Font.Height + S(12));
+            int pillH = S(8);
+            _countdown.Location = new Point(marginX, y + (buttonH - pillH) / 2);
+            _countdown.Size = new Size(S(72), pillH);
             int buttonPad = S(22);
             int okW = Math.Max(S(76), TextRenderer.MeasureText(_ok.Text, Font).Width + buttonPad);
             int cancelW = Math.Max(S(76), TextRenderer.MeasureText(_cancel.Text, Font).Width + buttonPad);
@@ -478,188 +826,28 @@ namespace Pcoffee
             _ok.Size = new Size(okW, buttonH);
             _cancel.Location = new Point(cancelX, y);
             _cancel.Size = new Size(cancelW, buttonH);
-            y += buttonH + S(14);
+            y += buttonH + S(12);
             ClientSize = new Size(dialogW, y);
         }
 
-        private void Commit()
+        private Button MakeFlatButton(string text, Color back, Color hover, Color down)
         {
-            _updating = true;
-            try
-            {
-                if (_relative) SetRelativeFields(SnapToTen(RawTotal()));
-                else SetAbsoluteFields(ClockMinutes());
-            }
-            finally { _updating = false; }
-            UpdatePreview();
+            return new RoundedButton(text, back, hover, down, S(6));
         }
 
-        private void AcceptDialog()
+        private static GraphicsPath RoundedRect(Rectangle rect, float radius)
         {
-            if (_accepted) return;
-            _accepted = true;
-            Commit();
-            DialogResult = DialogResult.OK;
-            Close();
-        }
-
-        private void StepTime(int deltaMinutes)
-        {
-            if (_relative)
-            {
-                ApplyRelativeTotal(DurationMinutes + deltaMinutes);
-                return;
-            }
-            int index = Math.Max(0, Math.Min(_slider.Maximum, _slider.Value + deltaMinutes / 10));
-            _updating = true;
-            try
-            {
-                _slider.Value = index;
-                SetAbsoluteFromIndex(index);
-            }
-            finally { _updating = false; }
-            UpdatePreview();
-        }
-
-        private void ApplyRelativeTotal(int totalMinutes)
-        {
-            int total = SnapToTen(totalMinutes);
-            _updating = true;
-            try { SetRelativeFields(total); }
-            finally { _updating = false; }
-            UpdatePreview();
-        }
-
-        private void OnFieldsChanged()
-        {
-            if (_updating) return;
-            _updating = true;
-            try
-            {
-                int value = _relative
-                    ? SnapToTen(RawTotal()) / 10
-                    : SliderIndexForClock(ClockMinutes());
-                value = Math.Max(_slider.Minimum, Math.Min(_slider.Maximum, value));
-                if (_slider.Value != value) _slider.Value = value;
-            }
-            finally { _updating = false; }
-            UpdatePreview();
-        }
-
-        private void UpdatePreview()
-        {
-            if (_relative)
-            {
-                int total = SnapToTen(RawTotal());
-                string time = _now.AddMinutes((double)total).ToString("HH:mm", CultureInfo.InvariantCulture);
-                _preview.Text = FormatDuration(total) + " · " + Loc.T("previewAt", time);
-            }
-            else
-            {
-                DateTime target = ClockTime;
-                string time = target.ToString("HH:mm", CultureInfo.InvariantCulture);
-                bool isToday = target.Date == _now.Date;
-                string day = Loc.T(isToday ? "previewToday" : "previewTomorrow", time);
-                int offset = Math.Max(0, (int)Math.Round((target - _now).TotalMinutes / 10.0) * 10);
-                _preview.Text = day + " · " + Loc.T("previewIn", FormatDuration(offset));
-            }
-            UpdateChipSelection();
-        }
-
-        private static string FormatDuration(int totalMinutes)
-        {
-            int hours = totalMinutes / 60;
-            int minutes = totalMinutes % 60;
-            if (hours == 0) return Loc.T("durMin", minutes);
-            if (minutes == 0) return Loc.T("durHour", hours);
-            return Loc.T("durHM", hours, minutes);
-        }
-
-        private void UpdateChipSelection()
-        {
-            int current = _relative ? SnapToTen(RawTotal()) : -1;
-            for (int i = 0; i < _chipButtons.Length; i++)
-            {
-                bool selected = current == _chipMinutes[i];
-                _chipButtons[i].BackColor = selected ? AccentColor : InputColor;
-                _chipButtons[i].FlatAppearance.MouseOverBackColor = selected ? AccentHover : NeutralHover;
-                _chipButtons[i].FlatAppearance.MouseDownBackColor = selected ? AccentDown : NeutralDown;
-            }
-        }
-
-        private NumericUpDown MakeSpin(int min, int max, int value)
-        {
-            NumericUpDown spin = new NumericUpDown();
-            spin.Minimum = min;
-            spin.Maximum = max;
-            spin.Value = Math.Max(min, Math.Min(max, value));
-            spin.Font = _fieldFont;
-            spin.BackColor = InputColor;
-            spin.ForeColor = Color.White;
-            spin.BorderStyle = BorderStyle.FixedSingle;
-            spin.TextAlign = HorizontalAlignment.Center;
-            spin.Width = S(FieldWidth);
-            return spin;
-        }
-
-        private static Button MakeFlatButton(string text, Color back, Color hover, Color down)
-        {
-            Button button = new Button();
-            button.Text = text;
-            button.FlatStyle = FlatStyle.Flat;
-            button.UseVisualStyleBackColor = false;
-            button.BackColor = back;
-            button.ForeColor = Color.White;
-            button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = hover;
-            button.FlatAppearance.MouseDownBackColor = down;
-            button.Cursor = Cursors.Hand;
-            button.UseMnemonic = false;
-            return button;
-        }
-
-        private static bool IsDigitKey(Keys key)
-        {
-            return (key >= Keys.D0 && key <= Keys.D9) ||
-                   (key >= Keys.NumPad0 && key <= Keys.NumPad9);
-        }
-
-        private void WireSpin(NumericUpDown spin)
-        {
-            spin.ValueChanged += delegate { if (!_updating) OnFieldsChanged(); };
-            spin.TextChanged += delegate { if (!_updating) OnFieldsChanged(); };
-            spin.Enter += delegate { spin.Select(0, spin.Text.Length); };
-            spin.KeyPress += delegate(object sender, KeyPressEventArgs e)
-            {
-                if (e.KeyChar == '\r')
-                {
-                    e.Handled = true;
-                    AcceptDialog();
-                    return;
-                }
-                if (spin == _hours && char.IsDigit(e.KeyChar))
-                    _hourDigits++;
-            };
-            spin.KeyUp += delegate(object sender, KeyEventArgs e)
-            {
-                if (spin != _hours) return;
-                if (e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete)
-                {
-                    _hourDigits = 0;
-                    return;
-                }
-                if (!IsDigitKey(e.KeyCode)) return;
-                if (_hourDigits >= 2 || _hours.Text.Length >= 2)
-                {
-                    _hourDigits = 0;
-                    _minutes.Focus();
-                    _minutes.Select(0, _minutes.Text.Length);
-                }
-            };
-            spin.Leave += delegate
-            {
-                if (spin == _hours) _hourDigits = 0;
-            };
+            GraphicsPath path = new GraphicsPath();
+            float d = Math.Max(1f, radius * 2f);
+            if (rect.Width <= 0 || rect.Height <= 0) return path;
+            float maxD = Math.Min(rect.Width, rect.Height);
+            if (d > maxD) d = maxD;
+            path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+            path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+            path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
         }
 
         private int S(int value)
@@ -672,16 +860,189 @@ namespace Pcoffee
             base.Dispose(disposing);
             if (disposing)
             {
-                if (_fieldFont != null)
+                if (_targetFont != null) { _targetFont.Dispose(); _targetFont = null; }
+                if (_hintFont != null) { _hintFont.Dispose(); _hintFont = null; }
+                if (_captionFont != null) { _captionFont.Dispose(); _captionFont = null; }
+                if (_hintIconImage != null) { _hintIconImage.Dispose(); _hintIconImage = null; }
+                if (_countdownTimer != null) _countdownTimer.Dispose();
+            }
+        }
+
+        private sealed class CountdownBar : Panel
+        {
+            private double _fraction;
+
+            public double Fraction
+            {
+                get { return _fraction; }
+                set
                 {
-                    _fieldFont.Dispose();
-                    _fieldFont = null;
+                    if (_fraction == value) return;
+                    _fraction = value;
+                    Invalidate();
                 }
-                if (_previewFont != null)
+            }
+
+            public CountdownBar()
+            {
+                DoubleBuffered = true;
+                TabStop = false;
+                BackColor = BgColor;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle track = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (GraphicsPath path = RoundedRect(track, Height / 2f))
+                using (SolidBrush brush = new SolidBrush(Color.FromArgb(58, 58, 58)))
+                    e.Graphics.FillPath(brush, path);
+                if (_fraction <= 0) return;
+                int fillW = Math.Max(1, (int)Math.Round((Width - 2) * _fraction));
+                Rectangle fill = new Rectangle(0, 0, fillW, Height - 1);
+                using (GraphicsPath path = RoundedRect(fill, Math.Min(Height / 2f, fillW / 2f)))
+                using (SolidBrush brush = new SolidBrush(AccentColor))
+                    e.Graphics.FillPath(brush, path);
+            }
+        }
+
+        private sealed class RoundedPanel : Panel
+        {
+            public Color FillColor;
+            public Color BorderColor;
+            private readonly int _radius;
+
+            public RoundedPanel(Color fill, Color border, int radius)
+            {
+                FillColor = fill;
+                BorderColor = border;
+                _radius = radius;
+                DoubleBuffered = true;
+                BackColor = BgColor;
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs e)
+            {
+                e.Graphics.Clear(BgColor);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (GraphicsPath path = RoundedRect(rect, _radius))
                 {
-                    _previewFont.Dispose();
-                    _previewFont = null;
+                    using (SolidBrush brush = new SolidBrush(FillColor))
+                        e.Graphics.FillPath(brush, path);
+                    using (Pen pen = new Pen(BorderColor))
+                        e.Graphics.DrawPath(pen, path);
                 }
+            }
+        }
+
+        private sealed class RoundedButton : Button
+        {
+            private Color _normal;
+            private Color _hover;
+            private Color _down;
+            private readonly int _radius;
+            private bool _isHover;
+            private bool _isDown;
+
+            public RoundedButton(string text, Color normal, Color hover, Color down, int radius)
+            {
+                Text = text;
+                _normal = normal;
+                _hover = hover;
+                _down = down;
+                _radius = radius;
+                FlatStyle = FlatStyle.Flat;
+                FlatAppearance.BorderSize = 0;
+                UseVisualStyleBackColor = false;
+                BackColor = BgColor;
+                ForeColor = Color.White;
+                UseMnemonic = false;
+                Cursor = Cursors.Hand;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                         ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            }
+
+            public void SetPalette(Color normal, Color hover, Color down)
+            {
+                _normal = normal;
+                _hover = hover;
+                _down = down;
+                Invalidate();
+            }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                _isHover = true;
+                Invalidate();
+                base.OnMouseEnter(e);
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                _isHover = false;
+                _isDown = false;
+                Invalidate();
+                base.OnMouseLeave(e);
+            }
+
+            protected override void OnMouseDown(MouseEventArgs mevent)
+            {
+                _isDown = true;
+                Invalidate();
+                base.OnMouseDown(mevent);
+            }
+
+            protected override void OnMouseUp(MouseEventArgs mevent)
+            {
+                _isDown = false;
+                Invalidate();
+                base.OnMouseUp(mevent);
+            }
+
+            protected override void OnEnabledChanged(EventArgs e)
+            {
+                Invalidate();
+                base.OnEnabledChanged(e);
+            }
+
+            protected override void OnGotFocus(EventArgs e)
+            {
+                Invalidate();
+                base.OnGotFocus(e);
+            }
+
+            protected override void OnLostFocus(EventArgs e)
+            {
+                Invalidate();
+                base.OnLostFocus(e);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(Parent != null ? Parent.BackColor : BgColor);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Color back = !Enabled ? Color.FromArgb(55, 55, 55) : (_isDown ? _down : (_isHover ? _hover : _normal));
+                Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (GraphicsPath path = RoundedRect(rect, _radius))
+                using (SolidBrush brush = new SolidBrush(back))
+                    e.Graphics.FillPath(brush, path);
+                if (Focused && ShowFocusCues)
+                {
+                    using (GraphicsPath path = RoundedRect(new Rectangle(1, 1, Width - 3, Height - 3), _radius))
+                    using (Pen pen = new Pen(Color.FromArgb(140, 255, 255, 255)))
+                        e.Graphics.DrawPath(pen, path);
+                }
+                Color fore = Enabled ? ForeColor : Color.FromArgb(145, 145, 145);
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(0, 0, Width, Height), fore,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             }
         }
     }

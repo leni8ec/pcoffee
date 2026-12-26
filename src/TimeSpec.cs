@@ -4,10 +4,10 @@ namespace Pcoffee
 {
     internal static class TimeSpec
     {
-        private static readonly char[] ClockSeparators = { '.', '-', ':' };
+        private static readonly char[] ClockSeparators = { '.', '-', ':', ',' };
         private static readonly string[] TimePrefixes = { "at:", "after:", "until:", "for:" };
 
-        // Relative duration ("90") or absolute clock time ("22:50", "22.50", "22-50"),
+        // Relative duration ("90") or absolute clock time ("22:50", "22.50", "22-50", "22,50"),
         // optionally prefixed by at/after/until/for.
         public static bool TryParsePrefixed(string text, DateTime now, out bool absolute, out int minutes, out DateTime clock)
         {

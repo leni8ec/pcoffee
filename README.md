@@ -24,7 +24,7 @@ No single ready-made tool gives you a clickable tray icon, remote CLI control of
 - Up to three timers can run at once; conflicting ones are cancelled automatically so they never overlap.
 
 **Easy time entry**
-- One compact dark popup for both relative duration and clock time, with direct hour/minute entry, a 10-minute slider and step buttons, quick duration presets, a live result preview, and an option to remember the last value.
+- One compact dark popup for both relative duration and clock time: set the concrete `At` time or type `25` / `365` minutes in the field or anywhere in the dialog; separators `.`, `,`, `-`, `:` turn into `HH:mm`; duration is shown in hours, with slider, quick presets, and automatic remembering of the last relative duration.
 
 **CLI and network**
 - CLI controls the running tray directly, without restarting it or killing processes.

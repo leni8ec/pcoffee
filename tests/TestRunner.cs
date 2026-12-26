@@ -1,6 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace Pcoffee.Tests
@@ -54,6 +56,9 @@ namespace Pcoffee.Tests
                 absolute && clock == new DateTime(2026, 12, 26, 22, 50, 0));
             Check("time: dash clock",
                 TimeSpec.TryParse("22-50", now, out absolute, out minutes, out clock) &&
+                absolute && clock == new DateTime(2026, 12, 26, 22, 50, 0));
+            Check("time: comma clock",
+                TimeSpec.TryParse("22,50", now, out absolute, out minutes, out clock) &&
                 absolute && clock == new DateTime(2026, 12, 26, 22, 50, 0));
             Check("time: passed clock rolls to tomorrow",
                 TimeSpec.TryParse("09:15", now, out absolute, out minutes, out clock) &&
@@ -139,10 +144,20 @@ namespace Pcoffee.Tests
         {
             Loc.Lang = "ru";
             Check("loc: ru ok", Loc.T("ok") == "ОК");
-            Check("loc: ru preview", Loc.T("previewToday", "22:50") == "Сегодня в 22:50");
+            Check("loc: ru day and duration",
+                Loc.T("today") == "Сегодня" && Loc.T("previewIn", Loc.T("durHM", 1, 30)) == "через 1 ч 30 мин");
+            Check("loc: ru menu labels translated",
+                Loc.T("groupHold") == "Не спать" && Loc.T("groupSleep") == "Усыпить" &&
+                Loc.T("groupAwake") == "Разбудить" && Loc.T("when") == "настроить...");
+            Check("loc: ru picker titles name the timer",
+                Loc.T("pickerTitleHold") == "Не спать · Настроить время" &&
+                Loc.T("pickerTitleSleep") == "Сон · Настроить время" &&
+                Loc.T("pickerTitleAwake") == "Пробуждение · Настроить время");
             Check("loc: ru duration", Loc.T("durHM", 1, 30) == "1 ч 30 мин");
             Loc.Lang = "en";
             Check("loc: en ok", Loc.T("ok") == "OK");
+            Check("loc: en day and duration",
+                Loc.T("today") == "Today" && Loc.T("previewIn", Loc.T("durHM", 1, 30)) == "in 1 h 30 min");
             Check("loc: en duration", Loc.T("durHM", 1, 30) == "1 h 30 min");
             Check("loc: missing key returns key", Loc.T("missingKey") == "missingKey");
             Loc.Lang = "ru";
@@ -150,25 +165,78 @@ namespace Pcoffee.Tests
             Loc.Lang = "en";
         }
 
-        private static NumericUpDown Spin(TimePickerForm form, int index)
+        private static TextBox TargetBox(TimePickerForm form)
         {
-            int found = 0;
-            foreach (Control c in form.Controls)
+            TextBox box = FindControl<TextBox>(form);
+            if (box == null) throw new InvalidOperationException("target box not found");
+            return box;
+        }
+
+        private static void TypeGlobal(TimePickerForm form, string text)
+        {
+            MethodInfo handler = typeof(TimePickerForm).GetMethod("OnGlobalKeyPress",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (char c in text)
+                handler.Invoke(form, new object[] { form, new KeyPressEventArgs(c) });
+        }
+
+        private static void ResetIdle(TimePickerForm form)
+        {
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(TimePickerForm).GetField("_lastInputUtc", flags).SetValue(form, DateTime.MinValue);
+        }
+
+        private static void TypeInField(TimePickerForm form, string keys)
+        {
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            MethodInfo sep = typeof(TimePickerForm).GetMethod("InsertClockSeparator", flags);
+            TextBox box = TargetBox(form);
+            foreach (char c in keys)
             {
-                NumericUpDown spin = c as NumericUpDown;
-                if (spin == null) continue;
-                if (found == index) return spin;
-                found++;
+                if (c == '.' || c == ',' || c == '-' || c == ':')
+                {
+                    sep.Invoke(form, null);
+                    continue;
+                }
+                int pos = Math.Min(box.SelectionStart, box.Text.Length);
+                int len = Math.Min(box.SelectionLength, box.Text.Length - pos);
+                box.Text = box.Text.Remove(pos, len).Insert(pos, c.ToString());
+                box.SelectionStart = pos + 1;
+                box.SelectionLength = 0;
             }
-            throw new InvalidOperationException("spin not found");
+        }
+
+        private static void Accept(TimePickerForm form)
+        {
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(TimePickerForm).GetMethod("AcceptDialog", flags).Invoke(form, null);
         }
 
         private static CheckBox RememberBox(TimePickerForm form)
         {
-            foreach (Control c in form.Controls)
+            return FindControl<CheckBox>(form);
+        }
+
+        private static T FindControl<T>(Control root) where T : Control
+        {
+            foreach (Control c in root.Controls)
             {
-                CheckBox box = c as CheckBox;
-                if (box != null) return box;
+                T match = c as T;
+                if (match != null) return match;
+                T nested = FindControl<T>(c);
+                if (nested != null) return nested;
+            }
+            return null;
+        }
+
+        private static Label FindLabel(Control root, string text)
+        {
+            foreach (Control c in root.Controls)
+            {
+                Label label = c as Label;
+                if (label != null && label.Text == text) return label;
+                Label nested = FindLabel(c, text);
+                if (nested != null) return nested;
             }
             return null;
         }
@@ -202,126 +270,329 @@ namespace Pcoffee.Tests
         private static void RunPickerTests()
         {
             Loc.Lang = "en";
-            DateTime now = new DateTime(2026, 12, 26, 10, 7, 30);
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", true, now, 60, false, "Remember", true))
+            DateTime now = new DateTime(2026, 12, 26, 10, 7, 0);
+            using (var form = new TimePickerForm("t", now, 90))
             {
-                Check("picker: absolute starts at now + 1h snapped",
-                    form.ClockTime == new DateTime(2026, 12, 26, 11, 10, 0));
-                Spin(form, 0).Value = 22;
-                Spin(form, 1).Value = 50;
-                Check("picker: absolute 22:50 stays 22:50",
+                Check("picker: starts with duration in hours and concrete time",
+                    form.IsValid && form.IsRelative && form.DurationMinutes == 90 &&
+                    TargetBox(form).Text == "11:37");
+                Check("picker: day is next to time, caption is duration only",
+                    FindLabel(form, Loc.T("today")) != null &&
+                    FindLabel(form, Loc.T("previewIn", Loc.T("durHM", 1, 30))) != null &&
+                    FindLabel(form, Loc.T("today") + " · " + Loc.T("previewIn", Loc.T("durHM", 1, 30))) == null);
+                Check("picker: no mode tabs and no remember checkbox",
+                    FindButton(form, "In") == null && FindButton(form, "At") == null &&
+                    RememberBox(form) == null);
+                Label hint = FindLabel(form, Loc.T("inputHint"));
+                Panel hintCard = hint != null ? hint.Parent as Panel : null;
+                TrackBar slider = FindSlider(form);
+                Check("picker: hint is at the bottom inside its card",
+                    hint != null && hintCard != null && slider != null &&
+                    hintCard.Top > slider.Bottom && hintCard.Bottom <= form.ClientSize.Height &&
+                    hintCard.Right <= form.ClientSize.Width && hint.Bottom <= hintCard.ClientSize.Height);
+                Check("picker: hint card and countdown indicator exist",
+                    hintCard != null && form.Controls.Find("inputCountdown", true).Length == 1);
+
+                TypeGlobal(form, "365");
+                Check("picker: global typing 365 becomes 6 h 5 min and concrete time",
+                    form.IsValid && form.IsRelative && form.DurationMinutes == 365 &&
+                    TargetBox(form).Text == "16:12" && slider.Value == 365 &&
+                    form.CountdownFraction > 0.9);
+                Check("picker: 365 caption shows hours",
+                    FindLabel(form, Loc.T("previewIn", Loc.T("durHM", 6, 5))) != null);
+
+                ResetIdle(form);
+                TypeGlobal(form, "25");
+                Check("picker: global typing 25 means 25 minutes",
+                    form.IsRelative && form.DurationMinutes == 25 && TargetBox(form).Text == "10:32");
+
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, "22");
+                    TypeGlobal(g, ".");
+                    Check("picker: global separator converts to colon without focusing field",
+                        TargetBox(g).Text == "22:" && !TargetBox(g).Focused &&
+                        g.CountdownFraction > 0.9);
+                    TypeGlobal(g, "50");
+                    Check("picker: global clock entry completes while field stays unfocused",
+                        TargetBox(g).Text == "22:50" && g.IsValid && !g.IsRelative &&
+                        g.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0) &&
+                        !TargetBox(g).Focused);
+                }
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, "22,50");
+                    Check("picker: global comma separator becomes colon",
+                        TargetBox(g).Text == "22:50" && g.IsValid && !g.IsRelative);
+                }
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, "22-50");
+                    Check("picker: global dash separator becomes colon",
+                        TargetBox(g).Text == "22:50" && g.IsValid && !g.IsRelative);
+                }
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, ".30");
+                    Check("picker: global leading separator starts from 0:",
+                        TargetBox(g).Text == "0:30" && g.IsValid && !g.IsRelative &&
+                        g.ClockTime == new DateTime(2026, 12, 27, 0, 30, 0));
+                    Accept(g);
+                    Check("picker: accepted global clock normalizes to 00:30", TargetBox(g).Text == "00:30");
+                }
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, "0..2");
+                    Check("picker: global repeated separator is ignored",
+                        TargetBox(g).Text == "0:2" && g.IsValid && !g.IsRelative &&
+                        g.ClockTime == new DateTime(2026, 12, 27, 0, 2, 0));
+                    Accept(g);
+                    Check("picker: accepted 0:2 normalizes to 00:02", TargetBox(g).Text == "00:02");
+                }
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, "22:");
+                    Check("picker: incomplete global clock is invalid", !g.IsValid);
+                    Stopwatch sw = Stopwatch.StartNew();
+                    while (g.CountdownFraction > 0 && sw.ElapsedMilliseconds < 4000)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    Check("picker: incomplete global entry restores previous value on timeout",
+                        g.IsValid && g.IsRelative && g.DurationMinutes == 90 &&
+                        TargetBox(g).Text == "11:37");
+                }
+                using (var g = new TimePickerForm("t", now, 90))
+                {
+                    TypeGlobal(g, "0:2");
+                    Check("picker: short global clock accepted", g.IsValid && !g.IsRelative);
+                    Stopwatch sw = Stopwatch.StartNew();
+                    while (g.CountdownFraction > 0 && sw.ElapsedMilliseconds < 4000)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+                    Check("picker: valid global clock normalizes when timeout ends",
+                        g.IsValid && !g.IsRelative && TargetBox(g).Text == "00:02" &&
+                        g.ClockTime == new DateTime(2026, 12, 27, 0, 2, 0));
+                }
+
+                ResetIdle(form);
+                TypeGlobal(form, "0");
+                Button ok = FindButton(form, "OK");
+                Check("picker: zero minutes is invalid", !form.IsValid && !form.IsRelative &&
+                    ok != null && !ok.Enabled && FindLabel(form, Loc.T("inputInvalid")) != null);
+
+                ResetIdle(form);
+                TypeGlobal(form, "21123351521");
+                Check("picker: huge number cannot be entered",
+                    !form.IsValid && ok != null && !ok.Enabled &&
+                    TargetBox(form).MaxLength <= 5 &&
+                    FindLabel(form, Loc.T("inputTooLong")) != null);
+                TypeGlobal(form, "\b");
+                Check("picker: backspace recovers from too-long quick entry",
+                    form.IsValid && form.IsRelative && form.DurationMinutes == 211);
+
+                ResetIdle(form);
+                TargetBox(form).Text = "22,50";
+                Check("picker: comma clock syntax accepted in field",
+                    form.IsValid && !form.IsRelative &&
                     form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
-            }
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", true, now, 60, false, "Remember", true))
-            {
-                Spin(form, 0).Value = 10;
-                Spin(form, 1).Value = 8;
-                Check("picker: absolute near now does not jump a day",
-                    form.ClockTime == new DateTime(2026, 12, 26, 10, 10, 0));
-            }
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", true,
-                new DateTime(2026, 12, 26, 23, 50, 0), 60, false, "Remember", true))
-            {
-                Check("picker: absolute past midnight rolls to tomorrow",
-                    form.ClockTime == new DateTime(2026, 12, 27, 0, 50, 0));
-            }
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", true, now, 60, false, "Remember", true))
-            {
-                Spin(form, 0).Value = 23;
-                Spin(form, 1).Value = 59;
-                Check("picker: absolute 23:59 rounds to tomorrow 00:00",
-                    form.ClockTime == new DateTime(2026, 12, 27, 0, 0, 0));
+                Check("picker: clock edit updates duration slider",
+                    slider.Value == 763 && FindLabel(form, Loc.T("previewIn", Loc.T("durHM", 12, 43))) != null);
+
+                TargetBox(form).Text = "22.50";
+                Check("picker: 22.50 in clock field", !form.IsRelative &&
+                    form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
+                TargetBox(form).Text = "22:50";
+                Check("picker: 22:50 in clock field", !form.IsRelative &&
+                    form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
+                TargetBox(form).Text = "22-50";
+                Check("picker: 22-50 in clock field", !form.IsRelative &&
+                    form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
+                TargetBox(form).Text = "22:53";
+                Check("picker: exact typed minute is preserved", !form.IsRelative &&
+                    form.ClockTime == new DateTime(2026, 12, 26, 22, 53, 0));
+                TargetBox(form).Text = "09:15";
+                Check("picker: passed clock time rolls to tomorrow and shows day",
+                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 27, 9, 15, 0) &&
+                    FindLabel(form, Loc.T("tomorrow")) != null);
+                TargetBox(form).Text = "10:08";
+                Check("picker: next minute near now stays today",
+                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 10, 8, 0) &&
+                    FindSlider(form).Value == 1 && FindLabel(form, Loc.T("today")) != null);
+                TargetBox(form).Text = "10:07";
+                Check("picker: current minute rolls to tomorrow",
+                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 27, 10, 7, 0) &&
+                    FindSlider(form).Value == 1440 && FindLabel(form, Loc.T("tomorrow")) != null);
+                TargetBox(form).Text = "25.50";
+                Check("picker: out-of-range clock time is rejected",
+                    !form.IsValid && ok != null && !ok.Enabled &&
+                    FindLabel(form, Loc.T("timeInvalid")) != null);
+                TargetBox(form).Text = "99999";
+                Check("picker: long numeric field text is rejected as too long",
+                    TargetBox(form).MaxLength <= 5 && !form.IsValid && ok != null && !ok.Enabled &&
+                    FindLabel(form, Loc.T("inputTooLong")) != null);
+                TargetBox(form).Text = "125";
+                Check("picker: plain digits in field mean relative minutes",
+                    form.IsValid && form.IsRelative && form.DurationMinutes == 125 &&
+                    form.ClockTime == new DateTime(2026, 12, 26, 12, 12, 0) &&
+                    FindLabel(form, Loc.T("previewIn", Loc.T("durHM", 2, 5))) != null);
+
+                TargetBox(form).Text = "11:00";
+                Check("picker: valid clock text restores state",
+                    form.IsValid && !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 11, 0, 0));
+                FindSlider(form).Value = 200;
+                Check("picker: moving slider sets duration and concrete time",
+                    form.IsValid && form.IsRelative && form.DurationMinutes == 200 &&
+                    TargetBox(form).Text == "13:27" &&
+                    FindLabel(form, Loc.T("previewIn", Loc.T("durHM", 3, 20))) != null);
+                TypeGlobal(form, "25");
+                Check("picker: typing digits after slider replaces value",
+                    form.IsRelative && form.DurationMinutes == 25 && TargetBox(form).Text == "10:32");
+
+                ResetIdle(form);
+                TypeGlobal(form, "365");
+                Button plus = FindButton(form, "+10 min");
+                Button minus = FindButton(form, "-10 min");
+                Button preset2 = FindButton(form, "2 hours");
+                Button preset5 = FindButton(form, "5 hours");
+                Check("picker: step and five-hour preset buttons exist",
+                    plus != null && minus != null && preset2 != null && preset5 != null);
+                if (plus != null) Click(plus);
+                Check("picker: +10 min preserves exact minute",
+                    form.DurationMinutes == 375 && TargetBox(form).Text == "16:22");
+                if (minus != null) Click(minus);
+                Check("picker: -10 min preserves exact minute",
+                    form.DurationMinutes == 365 && TargetBox(form).Text == "16:12");
+                if (preset2 != null) Click(preset2);
+                Check("picker: 2 hours preset sets duration and time",
+                    form.IsRelative && form.DurationMinutes == 120 && TargetBox(form).Text == "12:07");
+                if (preset5 != null) Click(preset5);
+                Check("picker: 5 hours preset sets duration and time",
+                    form.IsRelative && form.DurationMinutes == 300 && TargetBox(form).Text == "15:07");
             }
 
-            bool rememberCallback = true;
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", false, now, 90, true, "Remember last value", true,
-                delegate(bool checkedState) { rememberCallback = checkedState; }))
+            Check("picker: input resets after 2 seconds",
+                !TimePickerForm.ShouldRestartEntry(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 1, 1, 0, 0, 1, 900, DateTimeKind.Utc)) &&
+                TimePickerForm.ShouldRestartEntry(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                    new DateTime(2026, 1, 1, 0, 0, 2, DateTimeKind.Utc)) &&
+                TimePickerForm.ShouldRestartEntry(DateTime.MinValue, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+
+            using (var form = new TimePickerForm("t", now, 60))
             {
-                Check("picker: relative starts at 90", form.DurationMinutes == 90);
-                CheckBox box = RememberBox(form);
-                Check("picker: remember checkbox in layout and checked by default",
-                    box != null && box.Checked && box.Text == "Remember last value" &&
-                    box.Bottom <= form.ClientSize.Height && box.Right <= form.ClientSize.Width);
-                if (box != null) box.Checked = false;
-                Check("picker: unchecking remember notifies callback",
-                    !rememberCallback && !form.RememberChecked);
-                Spin(form, 0).Value = 24;
-                Spin(form, 1).Value = 0;
-                Check("picker: relative 24:00 is 1440 min", form.DurationMinutes == 1440);
-                Spin(form, 1).Value = 30;
-                Check("picker: relative clamps to 1440 min", form.DurationMinutes == 1440);
-                Spin(form, 0).Value = 1;
-                Spin(form, 1).Value = 37;
-                Check("picker: relative snaps 1:37 to 100 min", form.DurationMinutes == 100);
-                Button plus = FindButton(form, "+10 min");
-                Button preset = FindButton(form, "2 hours");
-                Check("picker: step and preset buttons exist", plus != null && preset != null);
-                if (plus != null) Click(plus);
-                Check("picker: +10 min button", form.DurationMinutes == 110);
-                if (preset != null) Click(preset);
-                Check("picker: 2 hours preset", form.DurationMinutes == 120);
+                TargetBox(form).Text = "";
+                TargetBox(form).SelectionStart = 0;
+                TypeInField(form, "22.50");
+                Check("picker: dot in field becomes colon",
+                    TargetBox(form).Text == "22:50" && !form.IsRelative &&
+                    form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
+                Check("picker: field editing does not run quick-entry countdown",
+                    form.CountdownFraction == 0);
             }
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", true,
-                new DateTime(2026, 12, 26, 21, 50, 0), 60, true, "Remember last value", true))
+            using (var form = new TimePickerForm("t", now, 60))
             {
-                TrackBar slider = FindSlider(form);
-                Check("picker: unified dialog starts in absolute mode",
-                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 22, 50, 0));
-                Check("picker: absolute slider starts near future, not at day end",
-                    slider != null && slider.Maximum == 143 && slider.Value == 5);
-                slider.Value = 0;
-                Check("picker: absolute slider left reaches next ten-minute mark",
-                    form.ClockTime == new DateTime(2026, 12, 26, 22, 0, 0));
-                slider.Value = 11;
-                DateTime at2350 = form.ClockTime;
-                Check("picker: absolute slider moves forward monotonically",
-                    at2350 == new DateTime(2026, 12, 26, 23, 50, 0) &&
-                    at2350 > new DateTime(2026, 12, 26, 22, 0, 0));
-                slider.Value = 143;
-                Check("picker: absolute slider covers the next 24 hours",
-                    form.ClockTime == new DateTime(2026, 12, 27, 21, 50, 0));
-                slider.Value = 0;
-                Button minus = FindButton(form, "-10 min");
-                if (minus != null) Click(minus);
-                Check("picker: absolute step left cannot jump to tomorrow",
-                    slider.Value == 0 && form.ClockTime == new DateTime(2026, 12, 26, 22, 0, 0));
-                int absoluteHeight = form.ClientSize.Height;
-                Button toRelative = FindButton(form, "In");
-                Check("picker: mode switch buttons exist", toRelative != null && FindButton(form, "At") != null);
-                if (toRelative != null) Click(toRelative);
-                Check("picker: switching absolute to relative keeps the moment",
-                    form.IsRelative && form.DurationMinutes == 10);
-                Check("picker: relative layout is taller with presets and remember",
-                    form.ClientSize.Height > absoluteHeight);
-                Button toAbsolute = FindButton(form, "At");
-                if (toAbsolute != null) Click(toAbsolute);
-                Check("picker: switching back restores absolute moment",
-                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 22, 0, 0));
+                TargetBox(form).Text = "";
+                TargetBox(form).SelectionStart = 0;
+                TypeInField(form, "22,50");
+                Check("picker: comma in field becomes colon",
+                    TargetBox(form).Text == "22:50" && !form.IsRelative);
             }
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", false, now, 90, true, "Remember", true))
+            using (var form = new TimePickerForm("t", now, 60))
             {
-                Button toAbsolute = FindButton(form, "At");
-                if (toAbsolute != null) Click(toAbsolute);
-                Check("picker: relative 90 min switches to clock time",
-                    !form.IsRelative && form.ClockTime == new DateTime(2026, 12, 26, 11, 40, 0));
-                Button toRelative = FindButton(form, "In");
-                if (toRelative != null) Click(toRelative);
-                Check("picker: clock time switches back to rounded duration",
-                    form.IsRelative && form.DurationMinutes == 90);
+                TargetBox(form).Text = "";
+                TargetBox(form).SelectionStart = 0;
+                TypeInField(form, "22-50");
+                Check("picker: dash in field becomes colon",
+                    TargetBox(form).Text == "22:50" && !form.IsRelative);
             }
-            using (var form = new TimePickerForm("t", "Hours", "Minutes", false, now, 60, false, "Remember", true))
+            using (var form = new TimePickerForm("t", now, 60))
             {
-                Check("picker: remember checkbox omitted when not requested", RememberBox(form) == null);
+                TargetBox(form).Text = "";
+                TargetBox(form).SelectionStart = 0;
+                TypeInField(form, "0..2");
+                Check("picker: repeated separator is ignored", TargetBox(form).Text == "0:2");
+                Check("picker: 0:2 parses as 00:02 tomorrow",
+                    form.IsValid && !form.IsRelative &&
+                    form.ClockTime == new DateTime(2026, 12, 27, 0, 2, 0));
+                Accept(form);
+                Check("picker: accepted 0:2 normalizes to 00:02", TargetBox(form).Text == "00:02");
             }
+            using (var form = new TimePickerForm("t", now, 90))
+            {
+                TargetBox(form).Text = "";
+                TargetBox(form).SelectionStart = 0;
+                TypeInField(form, ".30");
+                Check("picker: leading separator starts from 0:",
+                    TargetBox(form).Text == "0:30" && form.IsValid && !form.IsRelative);
+            }
+            using (var form = new TimePickerForm("t", now, 60))
+            {
+                TargetBox(form).Text = "125";
+                Check("picker: relative field value is kept as relative on accept",
+                    form.IsRelative && form.DurationMinutes == 125);
+                Accept(form);
+                Check("picker: accepted relative field shows concrete time",
+                    TargetBox(form).Text == "12:12" && form.IsRelative && form.DurationMinutes == 125);
+            }
+            using (var form = new TimePickerForm("t", now, 90))
+            {
+                form.ActiveControl = TargetBox(form);
+                TargetBox(form).Text = "125";
+                BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                typeof(TimePickerForm).GetMethod("ReleaseFieldFocus", flags).Invoke(form, null);
+                Check("picker: clicking outside input drops focus and normalizes field",
+                    form.ActiveControl == null && TargetBox(form).Text == "12:12" &&
+                    form.IsRelative && form.DurationMinutes == 125);
+                TypeGlobal(form, "25");
+                Check("picker: quick timed entry works after focus is dropped",
+                    form.IsRelative && form.DurationMinutes == 25 &&
+                    form.CountdownFraction > 0.9);
+            }
+            using (var form = new TimePickerForm("t", now, 60))
+            {
+                TargetBox(form).Text = "22,50";
+                Accept(form);
+                Check("picker: comma input is normalized to colon on accept",
+                    TargetBox(form).Text == "22:50" && !form.IsRelative);
+            }
+            using (var form = new TimePickerForm("t", now, 60))
+            {
+                TypeGlobal(form, "25");
+                Stopwatch sw = Stopwatch.StartNew();
+                while (form.CountdownFraction > 0 && sw.ElapsedMilliseconds < 4000)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(20);
+                }
+                sw.Stop();
+                Check("picker: countdown indicator drains in about 2 seconds",
+                    sw.ElapsedMilliseconds >= 1800 && sw.ElapsedMilliseconds <= 2600);
+            }
+
             Loc.Lang = "ru";
-            using (var form = new TimePickerForm("t", "Часы", "Минуты", false, now, 60, true, "Запомнить", true))
+            using (var form = new TimePickerForm("t", now, 60))
             {
                 Button ok = FindButton(form, "ОК");
                 Button cancel = FindButton(form, "Отмена");
-                Check("picker: ru buttons localized", ok != null && cancel != null);
-                CheckBox box = RememberBox(form);
-                Check("picker: ru remember checkbox fits dialog",
-                    box != null && box.Bottom <= form.ClientSize.Height && box.Right <= form.ClientSize.Width);
+                Button preset5 = FindButton(form, "5 часов");
+                Check("picker: ru buttons and five-hour preset localized",
+                    ok != null && cancel != null && preset5 != null);
+                Label hint = FindLabel(form, Loc.T("inputHint"));
+                Panel hintCard = hint != null ? hint.Parent as Panel : null;
+                TrackBar slider = FindSlider(form);
+                Check("picker: ru hint fits bottom card",
+                    hint != null && hintCard != null && slider != null &&
+                    hintCard.Top > slider.Bottom && hintCard.Bottom <= form.ClientSize.Height &&
+                    hintCard.Right <= form.ClientSize.Width && hint.Bottom <= hintCard.ClientSize.Height);
+                Check("picker: ru countdown indicator sits bottom-left",
+                    form.Controls.Find("inputCountdown", true).Length == 1 &&
+                    form.Controls.Find("inputCountdown", true)[0].Left < ok.Left);
+                TypeGlobal(form, "365");
+                Check("picker: ru conversion caption in hours",
+                    FindLabel(form, Loc.T("previewIn", Loc.T("durHM", 6, 5))) != null);
             }
             Loc.Lang = "en";
         }
