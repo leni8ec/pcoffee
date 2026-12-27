@@ -34,24 +34,21 @@ Three complementary mechanisms cover different levels of integration without req
 - Windows exposes process enumeration and process properties, but no public API that reports whether an arbitrary application is doing useful work. A process being alive is not proof of activity: an open IDE may sit idle all night, and an AI agent waiting on a model response or on the user can use almost no CPU or I/O.
 - Resource-sampling heuristics (CPU, disk, network, window focus) are unreliable for short bursts, remote API waits, background helpers, and applications with several processes. They would add polling cost and false positives/negatives.
 - The same executable can have several instances; installers and launchers spawn worker processes; elevated or protected processes may hide details from a non-elevated tray. These limits make process watching opt-in and coarse.
+- A long-lived agent session often remains open after its task finishes, so process presence alone would keep holding after work ends. An integration must release its lease on the task-finish event while the session process stays open.
 - Releasing on process exit is reliable only when the lease is bound to that process or refreshed by an integration; otherwise the TTL is the safety net.
 
 ## Interaction with the sleep timer
 
-An active lease must not only block sleep immediately; it must also defer an armed sleep timer while work continues. If the user set `sleep 30` and a program is still working when the timer would fire, the sleep deadline moves later instead of cancelling either the work or the user's sleep intent. The sleep timer stays armed, and the lease is never cancelled just because the sleep deadline arrived.
+An active lease must not only block sleep immediately; it must also defer an armed sleep timer while work continues. If the user set `sleep 30` and a program is still working when the timer would fire, the sleep action must not cancel the lease or discard the user's sleep intent. The sleep timer stays armed while leases hold sleep off.
 
-Recommended behavior is **pause and resume**:
+Two configurable modes are planned:
 
-- The sleep timer keeps its remaining time while at least one lease is active. While paused, the sleep deadline is effectively shifted by the time spent under active leases.
-- When the last lease ends, the remaining countdown resumes and sleep fires normally. If the timer was already due while held, sleep happens after the last lease releases (optionally after a short grace tick so the finish state is visible).
-- Example: at 10:00 the user sets `sleep 30` (due 10:30). A program starts working at 10:10; 20 minutes remain. It works until 11:00; the countdown resumes and sleep fires at 11:20. Without a pause, the PC would have slept at 10:30; with a reset it would have waited until 11:30.
+- **Restart after work (default):** when the last lease ends, the sleep timer restarts with its full configured duration, as if the user had just become idle. If the user set `sleep 30` at 10:00 and a program works from 10:10 to 11:00, the PC stays awake until 11:30.
+- **Sleep after work:** when the last lease ends, an armed sleep timer fires after a short grace tick instead of granting a new full window. This keeps the "sleep as soon as the work finishes" behavior available as an explicit preference.
 
-Alternatives considered:
+Example: at 10:00 the user sets `sleep 30` (due 10:30). A program works from 10:10 to 11:00. With **restart after work**, sleep fires at 11:30; with **sleep after work**, it fires shortly after 11:00.
 
-- **Defer only:** keep the original 10:30 deadline, and when it is reached during a lease, sleep as soon as the last lease ends. Simpler, but gives no post-work wind-down and can sleep abruptly.
-- **Reset the full duration:** after the last lease ends, restart the full 30 minutes. Predictable in isolation, but extends more than the actual work time and can keep the PC awake after short tasks.
-
-Existing overlap rules for manual `hold` and `sleep` timers remain in [behavior.md](../behavior.md); leases add a separate postponement layer rather than deleting the sleep timer. How manual `release` or a tray click should override active leases, the exact tracked-app matching granularity, default TTL/renew intervals, and how paused countdown is displayed in status remain open decisions for implementation.
+Existing overlap rules for manual `hold` and `sleep` timers remain in [behavior.md](../behavior.md); leases add a separate postponement layer rather than deleting the sleep timer. How manual `release` or a tray click should override active leases, the exact tracked-app matching granularity, the setting name and storage location, the short grace interval, and default TTL/renew intervals remain open decisions for implementation.
 
 ## Possible integrations
 
