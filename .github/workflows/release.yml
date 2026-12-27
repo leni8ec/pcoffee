@@ -105,26 +105,3 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git push origin HEAD:main
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Submit WinGet update
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          try {
-            Invoke-RestMethod -Uri 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/l/leni8ec/pcoffee' -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'pcoffee-release' } | Out-Null
-          } catch {
-            Write-Output 'WinGet package is not in microsoft/winget-pkgs yet; skipping update PR.'
-            exit 0
-          }
-          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
-            throw 'WINGET_TOKEN secret is not configured; cannot submit WinGet update PR.'
-          }
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/pcoffee.zip"
-          $wingetCreate = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
-          Invoke-WebRequest -Uri 'https://aka.ms/wingetcreate/latest' -OutFile $wingetCreate -UseBasicParsing
-          & $wingetCreate update 'leni8ec.pcoffee' --version $version --urls $url --submit --no-open
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

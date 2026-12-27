@@ -15,7 +15,7 @@ This note records the release steps and the submission pipelines for Scoop and W
    git push origin main
    git push origin v0.1.0
    ```
-4. `.github/workflows/release.yml` runs on the tag. It verifies the tag against the version metadata, builds and tests the tagged commit, packages `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, generates SLSA build provenance with `actions/attest@v4`, publishes `pcoffee.zip` to the GitHub Release, and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`. After `leni8ec.pcoffee` exists in `microsoft/winget-pkgs` and repository secret `WINGET_TOKEN` is configured, the workflow also runs `wingetcreate update leni8ec.pcoffee --version <version> --urls <asset-url> --submit --no-open` to open the WinGet update PR automatically; the step skips while the package is not yet in `winget-pkgs`. The asset URL is:
+4. `.github/workflows/release.yml` runs on the tag. It verifies the tag against the version metadata, builds and tests the tagged commit, packages `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, generates SLSA build provenance with `actions/attest@v4`, publishes `pcoffee.zip` to the GitHub Release, and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`. The asset URL is:
    `https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip`
 5. Verify the published release and its attestation:
    ```powershell
@@ -23,7 +23,7 @@ This note records the release steps and the submission pipelines for Scoop and W
    gh release download v0.1.0 --pattern pcoffee.zip --dir dist
    gh attestation verify dist\pcoffee.zip --repo leni8ec/pcoffee
    ```
-   Confirm that the manifest-hash commit on `main` matches the downloaded archive. After WinGet acceptance, also confirm the workflow opened the automatic WinGet update PR for the next release. `scripts\package.ps1` remains available for local builds and testing; it is not used for manual upload.
+   Confirm that the manifest-hash commit on `main` matches the downloaded archive. `scripts\package.ps1` remains available for local builds and testing; it is not used for manual upload.
 
 ## Supply-chain trust and release provenance
 
@@ -88,9 +88,9 @@ For an isolated test use Windows Sandbox with `Tools\SandboxTest.ps1` from `micr
 
 Sources: [winget-pkgs README](https://github.com/microsoft/winget-pkgs), [Authoring manifests](https://github.com/microsoft/winget-pkgs/blob/master/doc/Authoring.md), [First-time contributor checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md), [Policies](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md).
 
-1. Publish the GitHub Release with `pcoffee.zip` and make sure the hash in the installer manifest matches it. After acceptance, restore the `Install with winget` section in both READMEs and mark the item done in [PLANS.md](../../PLANS.md). Add the repository secret `WINGET_TOKEN`: a classic GitHub personal access token with `public_repo` scope (fine-grained tokens are not supported by wingetcreate; optional `delete_repo` cleans up a failed fork). `.github/workflows/release.yml` already contains the `Submit WinGet update` step; it uses this secret to run `wingetcreate update leni8ec.pcoffee --version <version> --urls <zip-url> --submit --no-open` and skips only while the package is not yet in `microsoft/winget-pkgs`. Verify that the next release opens the update PR automatically.
+1. Publish the GitHub Release with `pcoffee.zip` and make sure the hash in the installer manifest matches it. After acceptance, restore the `Install with winget` section in both READMEs and mark the item done in [PLANS.md](../../PLANS.md). Also update the release pipeline at the same time: `PLANS.md`, `docs/build.md`, this note, and `.github/workflows/release.yml` must either automate the WinGet version-update PR (for example with `wingetcreate` and a token allowed to fork/open PRs in `microsoft/winget-pkgs`) or explicitly document the manual submission step for every future release.
 2. Fork `microsoft/winget-pkgs`, create a branch, and copy the directory tree `winget/manifests/l/leni8ec/pcoffee/0.1.0/` into the fork at the identical path `manifests/l/leni8ec/pcoffee/0.1.0/`. Directory segments match the PackageIdentifier case-sensitively.
 3. Keep the PR to manifest files only, one package version per PR. Routine manifest submissions do not need a separate issue first.
 4. Open the PR with a descriptive title (for example `New package: leni8ec.pcoffee version 0.1.0`). The WinGet Validation Pipeline runs automatically on the PR; complete the Microsoft CLA bot request once if prompted.
-5. WinGet does not automatically pick up new GitHub Releases; every new version needs a manifest update PR. After acceptance and `WINGET_TOKEN` setup, `.github/workflows/release.yml` submits this PR automatically with `wingetcreate update leni8ec.pcoffee --version <version> --urls <zip-url> --submit`. If the workflow submission fails, use the same command locally (from `winget install wingetcreate`) or create a new version directory manually, validate it, and open the PR.
+5. WinGet does not automatically pick up new GitHub Releases; every new version needs a manifest update PR. Future versions can be updated manually with a new version directory or with `wingetcreate update leni8ec.pcoffee --version <version> --urls <zip-url>` (from `winget install wingetcreate`), then validated and submitted as a PR. After WinGet acceptance, wire this step into the release pipeline as described in step 1.
 6. Installer policy: archive installers are allowed when the nested installer is a supported type; portable executables are supported in `zip` archives. Scripts (`.bat`/`.ps1`) are not valid installers.

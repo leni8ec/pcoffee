@@ -37,7 +37,7 @@ The script builds the executables and writes `dist\pcoffee.zip` (`pcoffee.exe`, 
 
 ## Release workflow
 
-Pushing a `v<major>.<minor>.<patch>` tag triggers `.github/workflows/release.yml`. The workflow verifies the tag against `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, and the WinGet installer manifest; builds and tests the tagged commit; packages `dist\pcoffee.zip`; generates SLSA build provenance with `actions/attest@v4`; publishes `pcoffee.zip` to the GitHub Release; and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`. Once `leni8ec.pcoffee` exists in `microsoft/winget-pkgs` and the repository secret `WINGET_TOKEN` (classic PAT with `public_repo`) is configured, the workflow also runs `wingetcreate update` with `--submit` to open the WinGet version-update PR automatically; it skips that step while the package is not yet in `winget-pkgs`.
+Pushing a `v<major>.<minor>.<patch>` tag triggers `.github/workflows/release.yml`. The workflow verifies the tag against `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, and the WinGet installer manifest; builds and tests the tagged commit; packages `dist\pcoffee.zip`; generates SLSA build provenance with `actions/attest@v4`; publishes `pcoffee.zip` to the GitHub Release; and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`.
 
 Verify a published release:
 
