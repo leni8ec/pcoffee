@@ -17,8 +17,10 @@ function Check([string]$name, [bool]$condition) {
     }
 }
 
-function Commit([string]$message) {
-    & git -C $tmp commit --allow-empty -q -m $message
+function Commit([string]$message, [string]$body = '') {
+    $commitArgs = @('-C', $tmp, 'commit', '--allow-empty', '-q', '-m', $message)
+    if ($body) { $commitArgs += @('-m', $body) }
+    & git @commitArgs
     if ($LASTEXITCODE -ne 0) { throw "git commit failed: $message" }
 }
 
@@ -36,11 +38,13 @@ try {
     Commit 'fix(cli): old fix'
     Commit 'docs: skip docs'
     Commit 'feat(cli): second feature'
-    Commit 'fix(tray): newest fix'
+    Commit 'perf(tray): faster status'
+    Commit 'fix(tray): newest fix' 'Closes #44'
     Commit 'feat(research): skip research'
+    Commit 'perf: faster startup'
     Commit 'chore: skip chore'
-    Commit 'feat(tray): newest feature'
-    Commit 'fix(ui)!: breaking fix'
+    Commit 'feat(tray): newest feature' 'Closes #42'
+    Commit 'fix(ui)!: breaking fix' "Fixes #7`nResolves owner/repo#9"
     & git -C $tmp tag v1.1.0
 
     $out = Join-Path $tmp 'notes.md'
@@ -49,18 +53,23 @@ try {
     $expected = @"
 ## Features
 
-- **tray:** newest feature
+- **tray:** newest feature (#42)
 - **cli:** second feature
 - **ui:** first feature
 
 ## Fixes
 
-- **ui:** breaking fix
-- **tray:** newest fix
+- **ui:** breaking fix (#7, #9)
+- **tray:** newest fix (#44)
 - **cli:** old fix
+
+## Performance Improvements
+
+- faster startup
+- **tray:** faster status
 "@
     $expected = $expected -replace "`r`n", "`n"
-    Check 'release notes: features then fixes, newest first, internal scopes skipped' ($notes -eq ($expected + "`n"))
+    Check 'release notes: features, fixes, performance, refs, newest first, internal scopes skipped' ($notes -eq ($expected + "`n"))
 
     & git -C $tmp tag -d v1.0.0 | Out-Null
     & $notesScript -RepoPath $tmp -Tag v1.1.0 -OutFile $out
