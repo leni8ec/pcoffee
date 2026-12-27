@@ -18,7 +18,7 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 - Top-level timer groups appear in hold > sleep > awake order and are localized (`Hold` / `Sleep` / `Awake` in English; `Не спать` / `Усыпить` / `Разбудить` in Russian). Submenu item labels stay lowercase; each group has one custom item `set...` (`настроить...`) opening the shared picker, and duration presets read like `for 30 min` / `after 30 min`.
 - Each timer group starts with `Reset` (disabled when that group has no timer), then a separator, `set...`, a separator, and presets.
 - An active group gets a clock suffix on its top-level label (never a prefix, so the text does not shift).
-- Below the groups: separator, `Display hold`, `Turn off display 🖥️`, separator, theme, language, separator, top-level `Autostart` checkbox, `Power options` submenu (Sleep now, separator, Hibernate, Shut down, Restart), Exit. Unavailable admin-only awake actions are disabled and marked where space allows.
+- Below the groups: separator, `Display hold`, `Turn off display 🖥️`, separator, theme, language, separator, top-level `Autostart` checkbox, `Power options` submenu (Sleep now, separator, Hibernate, Shut down, Restart), `About... v<version>` (opens the repository homepage), Exit. Unavailable admin-only awake actions are disabled and marked where space allows.
 - Power submenu items Sleep now executes immediately. Hibernate, Shut down, and Restart append a closed lock (`🔒`); the first click changes that item to an open lock (`🔓`) and keeps the submenu open, the second click executes it, and closing/reopening resets all locks to closed.
 
 ## Time picker dialog

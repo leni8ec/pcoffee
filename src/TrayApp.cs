@@ -221,6 +221,21 @@ namespace Pcoffee
             powerGroup.DropDown.Closing += OnPowerMenuClosing;
             powerGroup.DropDown.Closed += delegate { PostToUi(ResetPowerItems); };
             menu.Items.Add(powerGroup);
+            menu.Items.Add(Loc.T("about", Program.VersionNumber()), null, delegate
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = Program.Homepage,
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Loc.T("err", ex.Message), "pcoffee", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            });
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
 

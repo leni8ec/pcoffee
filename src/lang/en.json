@@ -39,6 +39,7 @@
   "themeNext": "Theme: Monochrome",
   "lang": "Language: English",
   "sleep": "Sleep now (S3)",
+  "about": "About... v{0}",
   "exit": "Exit",
   "bye": "bye",
   "tipOff": "normal sleep",

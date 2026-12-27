@@ -169,9 +169,13 @@ namespace Pcoffee.Tests
                 Loc.T("help").IndexOf("pc tray autostart add | remove") < Loc.T("help").IndexOf("pc hold"));
             Check("version: pcoffee X.Y.Z",
                 System.Text.RegularExpressions.Regex.IsMatch(Program.VersionText(), @"^pcoffee \d+\.\d+\.\d+$"));
+            Check("loc: about label uses app version (ru)",
+                Loc.T("about", Program.VersionNumber()) == "О программе... v" + Program.VersionNumber());
             Check("loc: ru duration", Loc.T("durHM", 1, 30) == "1 ч 30 мин");
             Loc.Lang = "en";
             Check("loc: en ok", Loc.T("ok") == "OK");
+            Check("loc: about label uses app version (en)",
+                Loc.T("about", Program.VersionNumber()) == "About... v" + Program.VersionNumber());
             Check("loc: en day and duration",
                 Loc.T("today") == "Today" && Loc.T("previewIn", Loc.T("durHM", 1, 30)) == "in 1 h 30 min");
             Check("loc: en duration", Loc.T("durHM", 1, 30) == "1 h 30 min");

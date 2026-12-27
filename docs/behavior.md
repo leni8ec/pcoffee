@@ -36,6 +36,7 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 - When a timer fires, the state changes accordingly (sleep suspends, hold end releases the hold, wake time clears the elapsed wake marker) and the fired timer is cleared.
 - Display and power commands: `display hold` keeps the display on; `display release` allows display sleep; `display off` turns the display off immediately (mouse movement or a key press wakes it) and works from the CLI or tray menu. The tray's `Power options` submenu contains Sleep now (S3), a separator, Hibernate, Shut down, and Restart. Sleep now executes immediately. Hibernate, Shut down, and Restart show a closed lock; the first click arms the item and shows an open lock while keeping the submenu open, and the second click executes it. Reopening the menu resets the locks to closed. Their CLI equivalents are `sleep`/`sleep now`, `hibernate`, `shutdown`, and `restart`.
 - Autostart: `pc tray autostart add` writes the current user's `Run` registry value `pcoffee` pointing to `"pcoffee.exe" --tray`, and `pc tray autostart remove` deletes it. The same toggle is the top-level `Autostart` menu item above `Power options`. It needs no elevation and works without the tray running.
+- About: the tray menu item `About... v<version>` sits above `Exit` and opens `https://github.com/leni8ec/pcoffee` in the default browser.
 
 ## Time picker interaction
 

@@ -137,9 +137,16 @@ namespace Pcoffee
             PrintReply(reply);
         }
 
+        internal const string Homepage = "https://github.com/leni8ec/pcoffee";
+
+        internal static string VersionNumber()
+        {
+            return Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        }
+
         internal static string VersionText()
         {
-            return "pcoffee " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+            return "pcoffee " + VersionNumber();
         }
 
         private static void PrintReply(string reply)
