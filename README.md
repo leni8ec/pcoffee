@@ -24,7 +24,7 @@ A lightweight **Caffeine alternative** and **PowerToys Awake alternative** for W
 | keep-awake | — | via PID (`list`, `stop <pid>`) | yes | yes (timeout) | — | — | — | — | — | portable CLI | BSD-3-Clause |
 | OpenCode plugins | — | — | — | while agent session runs | — | — | — | — | — | depends on plugin | varies |
 
-pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH control of the running process, plus sleep timer, wake timer, display hold and Wake-on-LAN in one small portable utility. Full source-checked comparison and links: [research/candidates.md](research/candidates.md).
+pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH control of the running process, plus sleep timer, wake timer, display hold and Wake-on-LAN in one small portable utility. Full source-checked comparison and links: [docs/research/candidates.md](docs/research/candidates.md).
 
 ## Features
 

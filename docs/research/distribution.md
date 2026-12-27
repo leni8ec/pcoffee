@@ -65,7 +65,7 @@ Source: [Scoop contribution guidelines](https://github.com/ScoopInstaller/.githu
 
 ## WinGet
 
-Status: manifests are prepared and locally validated, but not yet submitted or accepted in `microsoft/winget-pkgs`. `winget install leni8ec.pcoffee` does not work yet, so the README intentionally omits WinGet installation until acceptance (tracked in [PLANS.md](../PLANS.md)).
+Status: manifests are prepared and locally validated, but not yet submitted or accepted in `microsoft/winget-pkgs`. `winget install leni8ec.pcoffee` does not work yet, so the README intentionally omits WinGet installation until acceptance (tracked in [PLANS.md](../../PLANS.md)).
 
 Prepared manifests: `winget/manifests/l/leni8ec/pcoffee/0.1.0/` (`version`, `locale.en-US`, `installer`), using manifest schema `1.28.0` and package identifier `leni8ec.pcoffee`. The installer is a zip with nested portable executables (`pcoffee.exe` and `pc.exe`, command aliases `pcoffee` and `pc`).
 
@@ -88,7 +88,7 @@ For an isolated test use Windows Sandbox with `Tools\SandboxTest.ps1` from `micr
 
 Sources: [winget-pkgs README](https://github.com/microsoft/winget-pkgs), [Authoring manifests](https://github.com/microsoft/winget-pkgs/blob/master/doc/Authoring.md), [First-time contributor checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md), [Policies](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md).
 
-1. Publish the GitHub Release with `pcoffee.zip` and make sure the hash in the installer manifest matches it. After acceptance, restore the `Install with winget` section in both READMEs and mark the item done in [PLANS.md](../PLANS.md).
+1. Publish the GitHub Release with `pcoffee.zip` and make sure the hash in the installer manifest matches it. After acceptance, restore the `Install with winget` section in both READMEs and mark the item done in [PLANS.md](../../PLANS.md).
 2. Fork `microsoft/winget-pkgs`, create a branch, and copy the directory tree `winget/manifests/l/leni8ec/pcoffee/0.1.0/` into the fork at the identical path `manifests/l/leni8ec/pcoffee/0.1.0/`. Directory segments match the PackageIdentifier case-sensitively.
 3. Keep the PR to manifest files only, one package version per PR. Routine manifest submissions do not need a separate issue first.
 4. Open the PR with a descriptive title (for example `Add leni8ec.pcoffee version 0.1.0`). The WinGet Validation Pipeline runs automatically on the PR; complete the Microsoft CLA bot request once if prompted.

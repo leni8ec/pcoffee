@@ -22,4 +22,4 @@ Visual norms for the Windows tray icon. Interface ordering and dialog rules are 
 
 ## Assets and licensing
 
-The color icon and dot layout are original code under MIT (`LICENSE`). The mono cup derives from Lucide under ISC. Third-party comparison assets live only in gitignored `research/internal/icons/`; `assets/preview.png` is the documentation banner only.
+The color icon and dot layout are original code under MIT (`LICENSE`). The mono cup derives from Lucide under ISC. Third-party comparison assets live only in gitignored `docs/research/internal/icons/`; `assets/preview.png` is the documentation banner only.

@@ -1,6 +1,6 @@
 # Wake-on-LAN and SSH constraints (public facts)
 
-General Windows 11 / macOS facts verified during the build. Host-specific IPs, MAC addresses, keys, and VPN configuration are in `research/internal/` (gitignored).
+General Windows 11 / macOS facts verified during the build. Host-specific IPs, MAC addresses, keys, and VPN configuration are in `docs/research/internal/` (gitignored).
 
 ## Sleep states
 
@@ -19,4 +19,4 @@ General Windows 11 / macOS facts verified during the build. Host-specific IPs, M
 
 - Windows 11 includes an optional OpenSSH Server (`sshd`); once running, it accepts `powershell -NoProfile -File <path> <command>` from a Mac.
 - Authorize the Mac public key in the Windows user's `~/.ssh/authorized_keys`.
-- Local host measurements and concrete command values are recorded in `research/internal/remote-host.md` (gitignored).
+- Local host measurements and concrete command values are recorded in `docs/research/internal/remote-host.md` (gitignored).

@@ -11,4 +11,4 @@ Project rules live in [AGENTS.md](AGENTS.md); the documentation map is in [INDEX
 
 - The code compiles without warnings and the test script passes; GitHub Actions runs both on every PR via `.github/workflows/tests.yml`.
 - `README.md` and `docs/` match the observable behavior; update [INDEX.md](INDEX.md) when adding or removing documents.
-- `internal/`, `research/internal/`, `bin/`, `.cache/`, local IP/MAC addresses, and keys are not committed.
+- `internal/`, `docs/research/internal/`, `bin/`, `.cache/`, local IP/MAC addresses, and keys are not committed.

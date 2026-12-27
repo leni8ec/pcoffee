@@ -46,7 +46,7 @@ gh release download v0.1.0 --pattern pcoffee.zip --dir dist
 gh attestation verify dist\pcoffee.zip --repo leni8ec/pcoffee
 ```
 
-Full checklist and submission pipelines: [research/distribution.md](../research/distribution.md).
+Full checklist and submission pipelines: [research/distribution.md](research/distribution.md).
 
 ## Tests
 

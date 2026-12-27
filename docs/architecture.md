@@ -1,6 +1,6 @@
 # Architecture
 
-What pcoffee is, which boundaries it keeps, and what future extensions may rely on. User-visible behavior is in [behavior.md](behavior.md); presentation norms in [style.md](style.md) and [icons.md](icons.md); build and install in [build.md](build.md); source code owns implementation details.
+What pcoffee is, which boundaries it keeps, and the durable contracts around its components. User-visible behavior is in [behavior.md](behavior.md); presentation norms in [style.md](style.md) and [icons.md](icons.md); build and install in [build.md](build.md); source code owns implementation details.
 
 ## Intent
 
@@ -34,24 +34,3 @@ Product intent: a small Windows tray utility and CLI that hold sleep, schedule s
 - The tray accepts one command per connection with one reply; replies may contain multiple lines.
 - The endpoint is local and per-user, so separate accounts cannot interfere.
 - Supported commands cover status, hold, sleep, awake, display, theme, language, tray start/exit, purge, and other power actions; invalid input returns a localized error reply and a non-zero CLI exit code.
-
-## Future extension: sleep-hold leases
-
-The tray is intended to become an arbiter of sleep-hold **leases** rather than only a global flag. Each program holds its own lease and releases only that lease.
-
-Planned forward-compatible extension over the same endpoint, using JSON lines with `"v":1`:
-
-```json
-{"v":1,"cmd":"hold","id":"opencode","ttl":300,"reason":"agent run"}
-{"v":1,"cmd":"release","id":"opencode"}
-{"v":1,"cmd":"status"}
-```
-
-Arbiter rules:
-
-- The PC stays awake if there is at least one active lease **or** the manual tray toggle is on.
-- `ttl` (seconds) expires a lease automatically if a connector crashes.
-- `release` removes only the lease with the given `id`.
-- `status` returns active `id`s, the manual state, and the combined verdict.
-
-Possible attachment points: agent harnesses (OpenCode, T3 Code) via start/finish hooks, JetBrains IDEs via build/test events with an `id` such as `idea:<project>`, or any script via `pc`. This is a design target, not an implemented API; adding leases is intended to remain additive without changing the transport.
