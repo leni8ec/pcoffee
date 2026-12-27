@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release metadata
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Unexpected tag: $tag" }
+          $version = $Matches[1]
+          $program = Get-Content 'src\Program.cs' -Raw
+          if ($program -notmatch ('AssemblyVersion\("' + [regex]::Escape($version) + '\.0"\)')) {
+            throw "AssemblyVersion does not match $tag"
+          }
+          $appManifest = Get-Content 'src\app.manifest' -Raw
+          if ($appManifest -notmatch ('version="' + [regex]::Escape($version) + '\.0"')) {
+            throw "app.manifest version does not match $tag"
+          }
+          $bucket = Get-Content 'bucket\pcoffee.json' -Raw | ConvertFrom-Json
+          if ($bucket.version -ne $version) { throw "bucket/pcoffee.json version does not match $tag" }
+          $installerPath = "winget\manifests\l\leni8ec\pcoffee\$version\leni8ec.pcoffee.installer.yaml"
+          if (-not (Test-Path $installerPath)) { throw "Missing WinGet installer manifest: $installerPath" }
+          if ((Get-Content $installerPath -Raw) -notmatch ('PackageVersion:\s*' + [regex]::Escape($version) + '\b')) {
+            throw "WinGet installer manifest version does not match $tag"
+          }
+
+      - name: Build
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
+
+      - name: Test
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
+
+      - name: Package
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ github.workspace }}/dist/pcoffee.zip
+
+      - name: Publish GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag 'dist\pcoffee.zip' --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $tag 'dist\pcoffee.zip' --repo $env:GITHUB_REPOSITORY --verify-tag --title "pcoffee $tag" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Record archive hash in manifests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag -replace '^v', ''
+          $hash = (Get-FileHash 'dist\pcoffee.zip' -Algorithm SHA256).Hash
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin main
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git checkout -B main origin/main
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bucketPath = 'bucket\pcoffee.json'
+          $bucketText = [System.IO.File]::ReadAllText($bucketPath)
+          $bucketText = [regex]::Replace($bucketText, '("hash":\s*")[0-9A-Fa-f]{64}(")', '${1}' + $hash + '${2}')
+          [System.IO.File]::WriteAllText($bucketPath, $bucketText, (New-Object System.Text.UTF8Encoding($false)))
+          $installerPath = "winget\manifests\l\leni8ec\pcoffee\$version\leni8ec.pcoffee.installer.yaml"
+          $installerText = [System.IO.File]::ReadAllText($installerPath)
+          $installerText = [regex]::Replace($installerText, '(InstallerSha256:\s*)[0-9A-Fa-f]{64}', '${1}' + $hash)
+          [System.IO.File]::WriteAllText($installerPath, $installerText, (New-Object System.Text.UTF8Encoding($false)))
+          git add $bucketPath $installerPath
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output "Manifest hashes already match $hash"
+            exit 0
+          }
+          git commit -m "chore(release): record $tag archive hash"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

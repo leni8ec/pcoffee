@@ -33,7 +33,20 @@ The repository root is a Scoop bucket: `bucket/pcoffee.json` installs both `pcof
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-The script builds the executables and writes `dist\pcoffee.zip` (`pcoffee.exe`, `pc.exe`, `LICENSE`), then prints its SHA256. Update `bucket/pcoffee.json` and the WinGet installer manifest with that hash and upload the same archive as the GitHub Release asset. Full checklist and submission pipelines: [research/distribution.md](../research/distribution.md).
+The script builds the executables and writes `dist\pcoffee.zip` (`pcoffee.exe`, `pc.exe`, `LICENSE`), then prints its SHA256. Use it for local builds and testing; release publication is automated from tags.
+
+## Release workflow
+
+Pushing a `v<major>.<minor>.<patch>` tag triggers `.github/workflows/release.yml`. The workflow verifies the tag against `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, and the WinGet installer manifest; builds and tests the tagged commit; packages `dist\pcoffee.zip`; generates SLSA build provenance with `actions/attest@v4`; publishes `pcoffee.zip` to the GitHub Release; and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`.
+
+Verify a published release:
+
+```powershell
+gh release download v0.1.0 --pattern pcoffee.zip --dir dist
+gh attestation verify dist\pcoffee.zip --repo leni8ec/pcoffee
+```
+
+Full checklist and submission pipelines: [research/distribution.md](../research/distribution.md).
 
 ## Tests
 
@@ -45,4 +58,5 @@ The test script builds and runs the dependency-free test harness without touchin
 
 ## Continuous integration
 
-`.github/workflows/tests.yml` runs `scripts\build.ps1` and `tests\run-tests.ps1` on `windows-latest` for every push and pull request.
+- `.github/workflows/tests.yml` runs `scripts\build.ps1` and `tests\run-tests.ps1` on `windows-latest` for every push to `main`, pull request, and manual dispatch.
+- `.github/workflows/release.yml` runs on `v*` tags and publishes the GitHub Release with build provenance; see [Release workflow](#release-workflow).

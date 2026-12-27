@@ -4,33 +4,40 @@ This note records the release steps and the submission pipelines for Scoop and W
 
 ## Release checklist (current: 0.1.0)
 
-1. Bump the version in `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, `winget/manifests/l/leni8ec/pcoffee/<version>/leni8ec.pcoffee.installer.yaml` and `README` if it is mentioned.
-2. Close the running tray (`pc tray exit`) and build the release archive:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
-   ```
-   This produces `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, and prints its SHA256. Do not rebuild it after taking the hash: the uploaded asset must be byte-identical.
-3. Put the SHA256 into `bucket/pcoffee.json` (`architecture.64bit.hash`) and the WinGet installer manifest (`InstallerSha256`). Validate WinGet locally:
+1. Bump the version in `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, `winget/manifests/l/leni8ec/pcoffee/<version>/leni8ec.pcoffee.installer.yaml` and `README` if it is mentioned. Keep release URLs pointed at `v<version>`.
+2. Validate the WinGet manifests locally:
    ```powershell
    winget validate --manifest winget\manifests\l\leni8ec\pcoffee\0.1.0
    ```
-4. Commit and tag `v0.1.0` after publishing the repository. Create a GitHub Release with asset `pcoffee.zip`; the manifests expect:
+3. Commit and push `main`, then push the release tag:
+   ```powershell
+   git tag v0.1.0
+   git push origin main
+   git push origin v0.1.0
+   ```
+4. `.github/workflows/release.yml` runs on the tag. It verifies the tag against the version metadata, builds and tests the tagged commit, packages `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, generates SLSA build provenance with `actions/attest@v4`, publishes `pcoffee.zip` to the GitHub Release, and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`. The asset URL is:
    `https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip`
-   Verify with `gh release view v0.1.0` and confirm the uploaded asset hash equals `dist\pcoffee.zip`.
+5. Verify the published release and its attestation:
+   ```powershell
+   gh release view v0.1.0
+   gh release download v0.1.0 --pattern pcoffee.zip --dir dist
+   gh attestation verify dist\pcoffee.zip --repo leni8ec/pcoffee
+   ```
+   Confirm that the manifest-hash commit on `main` matches the downloaded archive. `scripts\package.ps1` remains available for local builds and testing; it is not used for manual upload.
 
 ## Supply-chain trust and release provenance
 
-- GitHub Releases store assets uploaded by a maintainer; GitHub does not rebuild source. Clean source plus a different binary in the release archive is therefore technically possible.
-- The SHA256 in `bucket/pcoffee.json` and the WinGet installer manifest pins the exact archive (integrity) but does not prove it was built from the tagged source. WinGet validation runs security/PUA scans, not a reproducible build.
-- Current 0.1.0 flow is a local build (`scripts\package.ps1`) plus manual upload; trust is anchored in the maintainer account (2FA, write access).
-- Planned hardening (see [PLANS.md](../PLANS.md)): a tag-triggered GitHub Actions workflow that checks out the tag, builds and tests, packages the zip, publishes it to the GitHub Release, and emits SLSA build provenance with `actions/attest-build-provenance` (`contents: write`, `id-token: write`, `attestations: write`), verifiable with `gh attestation verify pcoffee.zip --repo leni8ec/pcoffee`. Complement with protected/signed tags and, later, Authenticode signing of the executables.
+- The tag-triggered workflow builds `pcoffee.zip` from the tagged source on a GitHub-hosted runner and attaches a signed SLSA build provenance attestation via `actions/attest@v4` (see [actions/attest](https://github.com/actions/attest) and [GitHub artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)). The attestation binds the archive digest to the repository, commit, tag, and workflow run and is verifiable with `gh attestation verify pcoffee.zip --repo leni8ec/pcoffee`.
+- The SHA256 in `bucket/pcoffee.json` and the WinGet installer manifest pins the exact archive (integrity); the attestation proves it was built from the tagged source by the release workflow (provenance). WinGet validation runs security/PUA scans, not a reproducibility proof.
+- The release job requests `contents: write`, `id-token: write`, and `attestations: write`. Because local and GitHub-hosted compiler and zip outputs are not byte-identical, the workflow commits the built archive's SHA256 into both manifests on `main` after publishing the release.
+- Optional future hardening: Authenticode signing requires a code-signing certificate; protected/signed tags and immutable releases are GitHub repository settings. None of these is required for the workflow provenance path.
 
 ## GitHub Actions, builds and releases
 
 - `.github/workflows/tests.yml` runs `scripts\build.ps1` and `tests\run-tests.ps1` on `windows-latest` for pushes to `main`, every pull request, and manual dispatches. The job is named `build-and-test`.
-- Release builds are local: `scripts\build.ps1` builds into ignored `bin\`, `scripts\package.ps1` writes ignored `dist\pcoffee.zip`, and that exact archive is uploaded as a GitHub Release asset. Binaries are not committed; source and manifests are.
-- GitHub-hosted Actions runners check the source on push/PR but do not publish artifacts in this workflow. For public repositories standard GitHub-hosted runners and release assets are free within GitHub's fair-use limits; private repositories consume included Actions minutes/storage.
-- Decision: do not enable PR-gating branch protection on `main`. Solo development pushes `main` directly as rolling latest; stable releases are immutable tags (`v0.1.0`) with the tested `pcoffee.zip` asset. CI runs on every push and PR and reports status, but does not block direct pushes. If external contributors make PR gating desirable later, enable "Require a pull request before merging" plus required status check `build-and-test`; note that this rejects direct `git push origin main`.
+- `.github/workflows/release.yml` runs on `v*` tags. The job `release` verifies tag metadata, builds, tests, packages, attests, publishes the GitHub Release asset, and records the archive hash in the Scoop and WinGet manifests on `main`.
+- `scripts\build.ps1` builds into ignored `bin\`, and `scripts\package.ps1` writes ignored `dist\pcoffee.zip`; binaries are not committed, while source and manifests are. For public repositories standard GitHub-hosted runners and release assets are free within GitHub's fair-use limits; private repositories consume included Actions minutes/storage.
+- Decision: do not enable PR-gating branch protection on `main`. Solo development pushes `main` directly as rolling latest; stable releases are immutable tags (`v0.1.0`) with the tested `pcoffee.zip` asset. CI runs on every push and PR and reports status, but does not block direct pushes. The release workflow also pushes its manifest-hash commit directly to `main`; requiring pull requests would block that automation. If external contributors make PR gating desirable later, enable "Require a pull request before merging" plus required status check `build-and-test`, and adjust the release-workflow push accordingly.
 
 ## Scoop
 
@@ -43,7 +50,7 @@ scoop bucket add pcoffee https://github.com/leni8ec/pcoffee
 scoop install pcoffee
 ```
 
-Test `pcoffee` (tray shortcut) and `pc st` (CLI), then `scoop uninstall pcoffee` and `scoop bucket rm pcoffee` if needed. `checkver` (`github`) and `autoupdate` keep the manifest updatable from GitHub releases.
+Test `pcoffee` (tray shortcut) and `pc status` (CLI), then `scoop uninstall pcoffee` and `scoop bucket rm pcoffee` if needed. `checkver` (`github`) and `autoupdate` keep the manifest updatable from GitHub releases.
 
 ### Scoop Extras submission
 

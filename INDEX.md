@@ -10,6 +10,6 @@
 - [docs/icons.md](docs/icons.md) — tray icon visual rules and asset provenance.
 - [docs/build.md](docs/build.md) — build, install, test commands and distribution outputs.
 - [research/README.md](research/README.md) — research notes: candidates, decisions, remote power, distribution pipeline.
-- [research/distribution.md](research/distribution.md) — release checklist, Scoop/WinGet submission, GitHub CI and branch protection.
+- [research/distribution.md](research/distribution.md) — release workflow and provenance, Scoop/WinGet submission, GitHub CI and branch protection.
 - [research/keywords.md](research/keywords.md) — search keyword clusters and discovery recommendations.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contributor workflow and PR checklist.
