@@ -7,6 +7,7 @@ Public, source-checked research tracked by git. Host-specific measurements, IP/M
 - [decisions.md](decisions.md) - goals, build-vs-buy verdict, why a new tool, rejected alternatives, safety rules.
 - [distribution.md](distribution.md) - release workflow and provenance, Scoop/WinGet submission pipelines, GitHub Actions and branch-protection notes.
 - [keywords.md](keywords.md) - search keyword clusters and repository discovery notes.
+- [testing-environments.md](testing-environments.md) - VM/sandbox/container options and recommended test layers for pcoffee.
 - Icon review and visual candidates are in `docs/research/internal/icon-options.md` and `docs/research/internal/icons/` (gitignored third-party previews).
 
-Verification date: 2026-12-26. Facts are marked as **confirmed** (official docs, README, or source file) or **unverified** (third-party pages only).
+Verification date: 2026-12-27. Facts are marked as **confirmed** (official docs, README, or source file) or **unverified** (third-party pages only).
