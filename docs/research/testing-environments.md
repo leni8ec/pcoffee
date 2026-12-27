@@ -25,6 +25,33 @@ Research date: 2026-12-27. Scope: where to run command-level and integration tes
 | **GitHub Actions `windows-latest`** | Ephemeral GitHub-hosted Windows VM per run | Already used by `tests.yml`; commands run directly in the job | Best for repeatable unit and non-destructive CLI/parser tests; free for public repos | Not an interactive desktop; do not test sleep/hibernate/display-off/reboot; not for persistent tray/UI sessions |
 | **Cloud Windows VM** (Azure/AWS/etc.) | Full Windows VM with images/snapshots | Run command/PowerShell remoting or SSH | Useful when a clean Windows image is needed without local hypervisor | Cost/account and lifecycle management; still virtual power-state limits |
 
+## Test matrix
+
+| Test group | Windows Sandbox | GitHub Actions `windows-latest` | Full VM (Hyper-V/QEMU/VirtualBox/VMware) | Dedicated physical test PC |
+|---|---|---|---|---|
+| Unit tests (`TestRunner.cs`) | Yes | Yes (current CI) | Yes | Yes |
+| Safe CLI (`help`, errors, parsing, `--dry-run`) | Yes | Yes | Yes | Yes |
+| Tray + CLI IPC (timers, status, theme/language) | Yes — desktop session available | Not reliable — no interactive tray session | Yes — auto-logon interactive session | Yes |
+| SSH control from another host | Not recommended — no documented inbound port forwarding, sshd not enabled in fresh image | No — ephemeral runner, no inbound route | Yes — bridged/NAT port forwarding with OpenSSH Server | Yes |
+| Wake-on-LAN send/dry-run | Yes for dry-run/local packet send | Yes for dry-run/local packet send | Yes for dry-run/local packet send | Yes |
+| Real Wake-on-LAN wake | No — virtual NIC/wake is not faithful | No | Partial/unreliable — depends on virtual NIC and host sleep | Yes |
+| Scheduled wake timer create/remove | Partial — task operations only; real wake from sleep is not faithful | No — do not touch runner power | Yes for task operations; real wake depends on VM sleep support (`powercfg /a`) | Yes |
+| Display hold/release | Yes for command/state; visual monitor effect not meaningful | Partial | Yes for command/state; visual effect on VM console | Yes, including physical display |
+| Display off | Not recommended — virtual display/UI behavior is not representative | No | Partial — command/exit only; visual off is VM-console dependent | Yes |
+| Sleep/hibernate/shutdown/restart | No — sleep/hibernate/display behavior is not representative and may affect the sandbox session | No — destructive to the job VM | Partial — command/exit and reboot flows testable with snapshots; S3/S4 support depends on VM firmware | Yes — only on an isolated/disposable test machine |
+| Clean portable/Scoop install | Yes — fresh disposable Windows | Partial — CI can test package/artifact steps | Yes — clean VM snapshots | Yes |
+
+## Environment requirements
+
+| Environment | Desktop/UI session | Separate Windows download | Snapshots/persistent state | Setup |
+|---|---|---|---|---|
+| Windows Sandbox | Yes, normal Windows desktop in a window | No — uses built-in Windows components (Pro/Enterprise/Education only) | No snapshots; fresh on each launch, one instance; reboot data persistence since Win11 22H2 | Enable `Containers-DisposableClientVM`, use a `.wsb` with mapped folder and logon script |
+| GitHub Actions `windows-latest` | No interactive desktop for tray work | No — managed runner | No — ephemeral per run | Add workflow job; already used by `tests.yml` |
+| Hyper-V VM | Yes with auto-logon/console; headless management via PowerShell Direct | Yes — Windows ISO/license (evaluation image works) | Yes — checkpoints | Hyper-V admin, VM creation and provisioning scripts |
+| QEMU/Quickemu/VirtualBox/VMware | Yes with auto-logon or VM console | Yes — ISO/image; Quickemu downloads it automatically | Yes — snapshots | Install hypervisor/QEMU, provision VM and remote access |
+| Azure/cloud Windows VM | Yes via console/RDP | No local download; provider image | Yes — image/snapshots | Cloud account and cost |
+| Dedicated physical test PC | Yes | Existing Windows or clean install | Disk image/restore, no hypervisor snapshots | Separate hardware, isolated from daily work |
+
 ## Recommended test layers
 
 1. **Keep unit tests fast and dependency-free** (`tests/TestRunner.cs` + `tests/run-tests.ps1`). They run on any Windows host and in existing CI.
