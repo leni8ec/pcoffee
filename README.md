@@ -43,14 +43,14 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 
 ![pcoffee time picker](assets/dialog.png)
 
-- One compact dark popup for both relative duration and clock time: enter the concrete clock time or type `25` / `365` minutes in the field or anywhere in the dialog; separators `.`, `,`, `-`, `:` turn into `HH:mm`; duration is shown in hours, with slider, quick presets, and automatic remembering of the last relative duration.
+- One compact dark popup for both relative duration and clock time: enter a clock time or type `25` / `365` minutes in the field or anywhere in the dialog; separators `.`, `,`, `-`, `:` turn into `HH:mm`; duration is shown in hours, with slider, quick presets, and automatic remembering of the last relative duration.
 
 **CLI and network**
 - CLI controls the running tray directly, without restarting it or killing processes.
 - Short time syntax: `60` means "in 60 minutes"; `.`, `,`, `-`, or `:` means a clock time (`22.50`, `22,50`, `22-50`, `22:50`).
-- Multiline status via `pc st`.
+- Current status and active timers via `pc status` (`pc st`).
 - Wake-on-LAN by MAC or local IP on the same network.
-- Turn off the display (`pc display off`); concrete power actions (sleep now, hibernate, shut down, restart) are available from the tray menu and CLI.
+- Turn off the display (`pc display off`); power actions (sleep now, hibernate, shut down, restart) are available from the tray menu and CLI.
 
 ## Quick start
 
@@ -73,15 +73,15 @@ scoop bucket add pcoffee https://github.com/leni8ec/pcoffee
 scoop install pcoffee
 ```
 
-This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub release archive. To submit the manifest to Scoop Extras after a release, copy `bucket/pcoffee.json` into the Extras `bucket/` directory through a PR.
+This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub release archive.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `pc tray start \| exit` | start tray / close tray |
-| `pc status \| st` | multiline status |
-| `pc hold` / `pc release` | keep awake / release everything |
+| `pc status \| st` | show status and active timers |
+| `pc hold` / `pc release` | keep awake / stop holding and cancel all timers |
 | `pc hold 90` / `pc hold until 22:50` | hold for 90 min / until 22:50 |
 | `pc hold reset` | cancel the hold timer |
 | `pc sleep 60` / `pc sleep 22.50` | sleep after 60 min / at 22:50 |
@@ -93,10 +93,10 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc display off` | turn off the display now (move mouse or press a key to wake) |
 | `pc theme color\|mono` | switch icon theme |
 | `pc lang en\|ru` | switch language |
-| `pc wake <MAC\|IP> [--dry-run]` | Wake-on-LAN magic packet |
+| `pc wake <MAC\|IP> [--dry-run]` | wake another PC over LAN |
 | `pc sleep` / `pc hibernate` | suspend (S3) / hibernate |
 | `pc shutdown` / `pc restart` | power off / restart |
-| `pc purge` | stop tray, remove wake timer and delete pcoffee settings |
+| `pc purge` | stop tray, remove wake timer and delete pcoffee data |
 | `pc help` | show this help |
 
 ## Remote over SSH
@@ -105,7 +105,7 @@ Enable Windows OpenSSH Server (`sshd`) on the PC and add your public key to `%US
 
 ```sh
 ssh <user>@<pc-host> "pc hold 90"
-ssh <user>@<pc-host> "pc st"
+ssh <user>@<pc-host> "pc status"
 ssh <user>@<pc-host> "pc sleep 60"
 ssh <user>@<pc-host> "pc release"
 ```
