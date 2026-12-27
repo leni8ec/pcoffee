@@ -66,6 +66,16 @@ Decision (2026-12-27): use Windows Sandbox as the primary local environment for 
 | Azure/cloud Windows VM | Yes via console/RDP | No local download; provider image | Yes — image/snapshots | Cloud account and cost |
 | Dedicated physical test PC | Yes | Existing Windows or clean install | Disk image/restore, no hypervisor snapshots | Separate hardware, isolated from daily work |
 
+## Committed sandbox harness
+
+- `tests/sandbox/start-sandbox.ps1` generates a `.wsb` under `.cache/sandbox/<timestamp>`, maps the repository read-only and the output directory writable, starts Windows Sandbox, waits for `DONE`, prints the guest log, closes the sandbox, and exits non-zero on failures.
+- `tests/sandbox/sandbox-tests.ps1` runs inside the sandbox: copies `src/`, `scripts/`, and `tests/` to `C:\pcoffee-test`, builds the icon and executables, runs the built-in unit tests (release-notes tests are skipped when `git` is absent in the guest), then exercises CLI/tray smoke checks, version/help, autostart add/remove, theme/language/display, hold/sleep/awake timers with immediate reset, Wake-on-LAN dry-run, tray exit/restart, and purge.
+- Run with:
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File tests\sandbox\start-sandbox.ps1
+  ```
+- Guest logs and `result.json` stay in `.cache/sandbox/<timestamp>`; `docs/research/private/` and `.cache/` remain gitignored. No admin rights, network, or extra packages are needed inside the guest; only the pre-enabled Windows Sandbox feature on the host is required.
+
 ## Recommended test layers
 
 1. **Keep unit tests fast and dependency-free** (`tests/TestRunner.cs` + `tests/run-tests.ps1`). They run on any Windows host and in existing CI.

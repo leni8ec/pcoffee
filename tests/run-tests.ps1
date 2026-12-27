@@ -45,5 +45,9 @@ if ($LASTEXITCODE -ne 0) { throw "Test build failed (exit code $LASTEXITCODE)" }
 $testExit = $LASTEXITCODE
 if ($testExit -ne 0 -or $failed) { exit 1 }
 
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'release-notes.tests.ps1')
-if ($LASTEXITCODE -ne 0) { exit 1 }
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'release-notes.tests.ps1')
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+} else {
+    Write-Output 'SKIP release notes tests: git is not available'
+}

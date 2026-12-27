@@ -55,8 +55,7 @@ namespace Pcoffee
             {
                 FileName = TrayProgram(),
                 Arguments = "--tray",
-                UseShellExecute = false,
-                CreateNoWindow = true,
+                UseShellExecute = true,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             Process.Start(start);
