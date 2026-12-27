@@ -37,7 +37,7 @@ NoSleep's tray is more convenient (one click, theme-aware icon, watched-app auto
 - MIT license with `LICENSE` and copyright header in `src/`.
 - Original code and icon; no source or assets copied from Zhorn Caffeine, NoSleep, StewardFurnace, PowerToys, or gershnik/keep-awake.
 - Only documented public Win32 APIs; no elevation, services, scheduled tasks, or forced termination of other processes.
-- Documentation in English; local host identifiers and secrets kept only in gitignored `internal/` or `docs/research/internal/`.
+- Documentation in English; local host identifiers and secrets kept only in gitignored `private/` or `docs/research/private/`.
 
 ## Safety rules for tests
 

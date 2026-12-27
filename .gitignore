@@ -1,6 +1,6 @@
 # Local and sensitive notes (host IPs, MACs, keys, VPN details)
-/internal/
-docs/research/internal/
+/private/
+docs/research/private/
 
 # Build artifacts
 bin/
