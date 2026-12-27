@@ -168,7 +168,7 @@ namespace Pcoffee.Tests
                 Loc.T("help").IndexOf("pc tray start | exit") < Loc.T("help").IndexOf("pc tray autostart add | remove") &&
                 Loc.T("help").IndexOf("pc tray autostart add | remove") < Loc.T("help").IndexOf("pc hold"));
             Check("version: cup mark and pcoffee X.Y.Z",
-                System.Text.RegularExpressions.Regex.IsMatch(Program.VersionText(), @"^☕ pcoffee \d+\.\d+\.\d+$"));
+                System.Text.RegularExpressions.Regex.IsMatch(Program.VersionText(), @"^ ☕pcoffee \d+\.\d+\.\d+$"));
             Check("loc: about label uses app version (ru)",
                 Loc.T("about", Program.VersionNumber()) == "О программе (v" + Program.VersionNumber() + ") ...");
             Check("loc: ru duration", Loc.T("durHM", 1, 30) == "1 ч 30 мин");

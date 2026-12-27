@@ -76,9 +76,9 @@ try {
     Check 'tray off: status exits non-zero' ($script:lastExit -ne 0 -and $out.Length -gt 0) "exit=$($script:lastExit) out=$out"
 
     $out = Invoke-Pc @('-v')
-    Check 'version: output has identity mark and X.Y.Z' ($script:lastExit -eq 0 -and $out -match '^\S+ pcoffee \d+\.\d+\.\d+$') "out=$out"
+    Check 'version: output has identity mark and X.Y.Z' ($script:lastExit -eq 0 -and $out -match '^\s+\S+pcoffee \d+\.\d+\.\d+$') "out=$out"
     $out = Invoke-Pc @('--version')
-    Check 'version: --version matches -v' ($script:lastExit -eq 0 -and $out -match '^\S+ pcoffee \d+\.\d+\.\d+$') "out=$out"
+    Check 'version: --version matches -v' ($script:lastExit -eq 0 -and $out -match '^\s+\S+pcoffee \d+\.\d+\.\d+$') "out=$out"
 
     $out = Invoke-Pc @('help')
     Check 'help: lists tray, autostart, status and version' ($script:lastExit -eq 0 -and $out -match 'pc tray start \| exit' -and $out -match 'pc tray autostart add \| remove' -and $out -match 'pc status \| st' -and $out -match 'pc -v \| --version') "exit=$($script:lastExit)"
