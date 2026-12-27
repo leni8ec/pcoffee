@@ -5,7 +5,7 @@ This note records the release steps and the submission pipelines for Scoop and W
 ## Release checklist (current: 0.1.0)
 
 1. Bump the version in `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, `winget/manifests/l/leni8ec/pcoffee/<version>/leni8ec.pcoffee.installer.yaml` and `README` if it is mentioned.
-2. Close the running tray (`pc exit`) and build the release archive:
+2. Close the running tray (`pc tray exit`) and build the release archive:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
    ```

@@ -33,7 +33,7 @@ Product intent: a small Windows tray utility and CLI that hold sleep, schedule s
 
 - The tray accepts one command per connection with one reply; replies may contain multiple lines.
 - The endpoint is local and per-user, so separate accounts cannot interfere.
-- Supported commands cover status, hold, sleep, awake, display, theme, language, install/start, and exit; invalid input returns a localized error reply.
+- Supported commands cover status, hold, sleep, awake, display, theme, language, tray start/exit, purge, and other power actions; invalid input returns a localized error reply and a non-zero CLI exit code.
 
 ## Future extension: sleep-hold leases
 

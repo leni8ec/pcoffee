@@ -7,6 +7,8 @@ namespace Pcoffee
 {
     internal static class Pipe
     {
+        public const string ErrorPrefix = "\u0001";
+
         public static string Name()
         {
             string sid = WindowsIdentity.GetCurrent().User.Value;

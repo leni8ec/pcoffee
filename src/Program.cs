@@ -95,7 +95,7 @@ namespace Pcoffee
                     Environment.ExitCode = 1;
                     return;
                 }
-                try { Console.WriteLine(Pipe.Send("awake_reset")); }
+                try { PrintReply(Pipe.Send("awake_reset")); }
                 catch (Exception ex)
                 {
                     Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
@@ -135,6 +135,17 @@ namespace Pcoffee
                 WakeTimer.Clear();
                 Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
                 Console.Error.WriteLine(Loc.T("trayOff"));
+                Environment.ExitCode = 1;
+                return;
+            }
+            PrintReply(reply);
+        }
+
+        private static void PrintReply(string reply)
+        {
+            if (reply.StartsWith(Pipe.ErrorPrefix, StringComparison.Ordinal))
+            {
+                Console.Error.WriteLine(reply.Substring(Pipe.ErrorPrefix.Length));
                 Environment.ExitCode = 1;
                 return;
             }
@@ -248,7 +259,7 @@ namespace Pcoffee
                 Environment.ExitCode = 1;
                 return;
             }
-            try { Pipe.Send("exit", 300); }
+            try { Pipe.Send("tray:exit", 300); }
             catch (Exception) { }
             for (int i = 0; i < 20; i++)
             {
@@ -326,19 +337,40 @@ namespace Pcoffee
             {
                 switch (cmd)
                 {
-                    case "install":
-                        if (TrayRunning())
+                    case "tray":
+                        if (args.Length >= 2)
                         {
-                            Console.WriteLine(Loc.T("trayAlready"));
-                            return;
+                            string sub = args[1].ToLowerInvariant();
+                            if (sub == "start")
+                            {
+                                if (TrayRunning())
+                                {
+                                    Console.WriteLine(Loc.T("trayAlready"));
+                                    return;
+                                }
+                                if (!StartTray())
+                                {
+                                    Console.Error.WriteLine(Loc.T("trayStartFailed"));
+                                    Environment.ExitCode = 1;
+                                    return;
+                                }
+                                Console.WriteLine(Loc.T("trayStarted"));
+                                return;
+                            }
+                            if (sub == "exit")
+                            {
+                                try { PrintReply(Pipe.Send("tray:exit")); }
+                                catch (Exception ex)
+                                {
+                                    Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
+                                    Console.Error.WriteLine(Loc.T("trayOff"));
+                                    Environment.ExitCode = 1;
+                                }
+                                return;
+                            }
                         }
-                        if (!StartTray())
-                        {
-                            Console.Error.WriteLine(Loc.T("trayStartFailed"));
-                            Environment.ExitCode = 1;
-                            return;
-                        }
-                        Console.WriteLine(Loc.T("trayStarted"));
+                        Console.Error.WriteLine(Loc.T("errTray"));
+                        Environment.ExitCode = 1;
                         return;
                     case "purge":
                         Purge();
@@ -367,8 +399,6 @@ namespace Pcoffee
 
                 string request = cmd;
                 if (cmd == "st") request = "status";
-                else if (cmd == "on") request = "hold";
-                else if (cmd == "off") request = "release";
                 else if (cmd == "hold" || cmd == "sleep")
                 {
                     if (args.Length > 1) request = cmd + ":" + Join(args, 1);
@@ -378,7 +408,7 @@ namespace Pcoffee
                 else if (cmd == "display" && args.Length > 1) request = "display:" + args[1];
 
                 // An elevated CLI can remove an armed wake task even when the tray runs unelevated.
-                if ((cmd == "release" || cmd == "off" || cmd == "reset") && WakeTimer.IsAdmin())
+                if (cmd == "release" && WakeTimer.IsAdmin())
                     WakeTimer.Clear();
 
                 string reply;
@@ -390,7 +420,7 @@ namespace Pcoffee
                     Environment.ExitCode = 1;
                     return;
                 }
-                Console.WriteLine(reply);
+                PrintReply(reply);
             }
             catch (Exception ex)
             {

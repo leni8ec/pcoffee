@@ -10,5 +10,5 @@ $cur = [Environment]::GetEnvironmentVariable('Path', 'User')
 $parts = ($cur -split ';') | Where-Object { $_ -and $_ -ne $binDir }
 if ($parts -notcontains $binDir) { $parts += $binDir }
 [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
-& $pc install
+& $pc tray start
 Write-Output "Installed. Commands: pc, pcoffee. Language: pc lang en|ru"

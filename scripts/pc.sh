@@ -24,11 +24,11 @@ case "$cmd" in
     [ -n "$target" ] || { echo "usage: ./pc.sh via-hub <MAC|IP>" >&2; exit 1; }
     ssh "$HUB_HOST" "python3 ~/wake.py '$target'"
     ;;
-  install|hold|on|off|release|reset|for|at|in|sleep|awake|hibernate|shutdown|restart|st|status|display|theme|lang|exit)
+  tray|hold|release|sleep|awake|hibernate|shutdown|restart|st|status|display|theme|lang|purge)
     ssh "$WIN_HOST" "\"$WIN_PC\" $cmd $*"
     ;;
   *)
-    echo "commands: wake <MAC|IP> | via-hub <MAC|IP> | install|hold|on|off|release|reset|for N|at HH:mm|in N|sleep|awake|hibernate|shutdown|restart|st|status|display|theme|lang|exit" >&2
+    echo "commands: wake <MAC|IP> | via-hub <MAC|IP> | tray|hold|release|sleep|awake|hibernate|shutdown|restart|st|status|display|theme|lang|purge" >&2
     exit 1
     ;;
 esac

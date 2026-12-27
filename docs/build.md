@@ -15,7 +15,7 @@ The script discovers sources, language files, and icon resources automatically, 
 - `bin\pcoffee.exe` — GUI-subsystem executable; double-clicking it starts the tray without a console window.
 - `bin\pc.exe` — console-subsystem CLI; synchronous output works in terminals, pipes, and SSH. With no arguments it prints help.
 
-The manifest enables PerMonitorV2 DPI awareness. Close the running tray (`pc exit`) before rebuilding: Windows locks a running executable.
+The manifest enables PerMonitorV2 DPI awareness. Close the running tray (`pc tray exit`) before rebuilding: Windows locks a running executable.
 
 ## Local install
 

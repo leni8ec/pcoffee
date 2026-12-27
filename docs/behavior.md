@@ -7,16 +7,16 @@ User-visible semantics: timer rules, time syntax, command effects, conflict rule
 Up to three timers can exist at once, one per type, in order **hold**, **sleep**, **awake**:
 
 - **hold** — keeps Windows awake from now until a chosen time (`hold 90`, `hold until 22:50`) or indefinitely (`hold`). `hold reset` cancels only the hold timer; `release` releases the hold and cancels all timers.
-- **sleep** — suspends Windows at a chosen time (`sleep 60`, `sleep at 22:50`) or immediately (`sleep now`). `sleep reset` cancels the sleep timer. Uses S3 sleep.
+- **sleep** — suspends Windows at a chosen time (`sleep 60`, `sleep at 22:50`) or immediately (`sleep` / `sleep now`; `sleep` is an alias for `sleep now`). `sleep reset` cancels the sleep timer. Uses S3 sleep.
 - **awake** — wakes the PC from sleep at a chosen time (`awake 60`, `awake 22:50`) using a Windows wake timer. Requires administrator rights; without them menu items are disabled with `(require admin)` and the CLI prints `awake requires administrator rights: run pcoffee as admin.`. Works from S3/S4 sleep when Wake Timers are enabled in BIOS/OS; cannot wake from full shutdown (S5). `awake reset` removes the wake timer. Removing an armed wake timer also requires administrator rights: a non-admin `release` or tray click cancels hold and sleep timers but leaves the wake timer armed and visible in status; use `awake reset` from an elevated CLI.
 
 ## Time syntax
 
 A plain integer is relative minutes (`60` = in 60 minutes). Any separator `.`, `-`, `:`, or `,` means an absolute clock time (`22.50`, `22-50`, `22:50`, `22,50`); if that time has already passed today, tomorrow is used. Explicit `at|after|until|for` prefixes are optional.
 
-## Aliases
+## Command aliases
 
-`st` = `status`, `on` = `hold`, `off` / `reset` = `release`.
+`pc status | st`: the canonical command is `pc status`, with `st` as its short alias. `pc sleep` without arguments is shorthand for `pc sleep now`. There are no `on`, `off`, or bare `reset` aliases; use `hold` and `release` explicitly.
 
 ## Overlap rules
 
@@ -32,8 +32,9 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 
 - Left-click on the tray icon: if any timer is active, all removable timers are cancelled and the state becomes off; otherwise it toggles the hold on/off. Right-click only opens the menu.
 - Each timer group's `Reset` cancels only that group's timer.
-- `release` / `off` / `reset` cancels all timers and releases the hold, subject to the wake-timer elevation limit above.
+- `release` cancels all timers and releases the hold, subject to the wake-timer elevation limit above.
 - When a timer fires, the state changes accordingly (sleep suspends, hold end releases the hold, wake time clears the elapsed wake marker) and the fired timer is cleared.
+- Display and power commands: `display hold` keeps the display on; `display release` allows display sleep; `display off` turns the display off immediately (mouse movement or a key press wakes it) and works from the CLI or tray menu. The tray's `Power options` submenu contains Sleep now (S3), Hibernate, Shut down, and Restart; Hibernate, Shut down, and Restart ask for confirmation. Their CLI equivalents are `sleep`/`sleep now`, `hibernate`, `shutdown`, and `restart`.
 
 ## Time picker interaction
 

@@ -14,15 +14,15 @@ A small free, open-source **keep awake** tray utility for Windows 10/11 and a li
 
 A lightweight **Caffeine alternative** and **PowerToys Awake alternative** for Windows: a clickable tray icon, CLI control of the running process over SSH, sleep/wake timers, and Wake-on-LAN in one portable utility without a background service.
 
-| Tool | Tray one-click | CLI control of running instance | SSH | Hold timer | Sleep timer | Wake timer | Wake-on-LAN | Display on | Portable / admin | License |
-|---|---|---|---|---|---|---|---|---|---|---|
-| **pcoffee** | yes | yes — `pc hold/sleep/awake/release/display/theme/lang/wake/st` | yes | yes | yes | yes (admin) | yes | yes | portable; admin only for `awake` | MIT |
-| PowerToys Awake | partial (mode menu) | partial (`--use-pt-config` + JSON) | partial (edit JSON) | yes | — | — | — | yes (`awake_keep_display_on`) | needs PowerToys install | MIT |
-| Caffeine (Zhorn) | yes | not confirmed (closed source) | not confirmed | yes | — | — | — | unverified | single tray exe | proprietary |
-| Caffeine-for-Windows | yes | — (no IPC; startup flags `-on`, `-off`, `-minutes`) | — | yes (`-minutes`) | — | — | — | yes | portable single exe | MIT |
-| NoSleep | yes | — (no IPC; `--lang` only) | — | yes (watched apps) | — | — | — | partial | portable, no admin | Unlicense |
-| keep-awake | — | via PID (`list`, `stop <pid>`) | yes | yes (timeout) | — | — | — | — | portable CLI | BSD-3-Clause |
-| OpenCode plugins | — | — | — | while agent session runs | — | — | — | — | depends on plugin | varies |
+| Tool | Tray one-click | CLI control of running instance | SSH | Hold timer | Sleep timer | Wake timer | Wake-on-LAN | Display hold | Display off | Portable / admin | License |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **pcoffee** | yes | yes — `pc hold/sleep/awake/release/display/theme/lang/wake/tray/status` | yes | yes | yes | yes (admin) | yes | yes (`pc display hold/release`) | yes (`pc display off`) | portable; admin only for `awake` | MIT |
+| PowerToys Awake | partial (mode menu) | partial (`--use-pt-config` + JSON) | partial (edit JSON) | yes | — | — | — | yes (`awake_keep_display_on`) | — | needs PowerToys install | MIT |
+| Caffeine (Zhorn) | yes | not confirmed (closed source) | not confirmed | yes | — | — | — | unverified | — | single tray exe | proprietary |
+| Caffeine-for-Windows | yes | — (no IPC; startup flags `-on`, `-off`, `-minutes`) | — | yes (`-minutes`) | — | — | — | yes | — | portable single exe | MIT |
+| NoSleep | yes | — (no IPC; `--lang` only) | — | yes (watched apps) | — | — | — | partial | — | portable, no admin | Unlicense |
+| keep-awake | — | via PID (`list`, `stop <pid>`) | yes | yes (timeout) | — | — | — | — | — | portable CLI | BSD-3-Clause |
+| OpenCode plugins | — | — | — | while agent session runs | — | — | — | — | — | depends on plugin | varies |
 
 pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH control of the running process, plus sleep timer, wake timer, display hold and Wake-on-LAN in one small portable utility. Full source-checked comparison and links: [research/candidates.md](research/candidates.md).
 
@@ -50,15 +50,19 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 - Short time syntax: `60` means "in 60 minutes"; `.`, `,`, `-`, or `:` means a clock time (`22.50`, `22,50`, `22-50`, `22:50`).
 - Multiline status via `pc st`.
 - Wake-on-LAN by MAC or local IP on the same network.
+- Turn off the display (`pc display off`); concrete power actions (sleep now, hibernate, shut down, restart) are available from the tray menu and CLI.
 
 ## Quick start
 
-Windows 10/11, no extra dependencies to install. Download the latest release from [GitHub Releases](https://github.com/leni8ec/pcoffee/releases/latest) and unpack `pcoffee.zip`:
-
-- `pcoffee.exe` — double-click to start the tray without a console window.
-- `pc.exe` — console CLI; run `pc help` for quick help or `pc st` for status. Add the unpacked folder to your `PATH` to call `pc` from any terminal.
+Download [pcoffee.zip](https://github.com/leni8ec/pcoffee/releases/latest/download/pcoffee.zip), extract it, and run `pcoffee.exe` (`pc.exe` for the CLI).
 
 ## Installation
+
+### Direct download
+
+1. Download [pcoffee.zip](https://github.com/leni8ec/pcoffee/releases/latest/download/pcoffee.zip).
+2. Extract it and run `pcoffee.exe` — the tray starts.
+3. For the CLI, open a terminal in the extracted folder and run `.\pc.exe help` or `.\pc.exe tray start`; add the folder to `PATH` to use `pc` from anywhere.
 
 ### Scoop
 
@@ -75,22 +79,25 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 
 | Command | What it does |
 |---|---|
-| `pc st` | multiline status |
+| `pc tray start \| exit` | start tray / close tray |
+| `pc status \| st` | multiline status |
 | `pc hold` / `pc release` | keep awake / release everything |
 | `pc hold 90` / `pc hold until 22:50` | hold for 90 min / until 22:50 |
 | `pc hold reset` | cancel the hold timer |
 | `pc sleep 60` / `pc sleep 22.50` | sleep after 60 min / at 22:50 |
-| `pc sleep now` / `pc sleep reset` | suspend immediately / cancel the sleep timer |
+| `pc sleep now` | suspend immediately (`pc sleep` is an alias) |
+| `pc sleep reset` | cancel the sleep timer |
 | `pc awake 60` / `pc awake 22.50` | wake from sleep (requires admin) |
 | `pc awake reset` | remove the wake timer |
-| `pc display on\|off` | keep display on |
+| `pc display hold` / `pc display release` | keep display on / allow display sleep |
+| `pc display off` | turn off the display now (move mouse or press a key to wake) |
 | `pc theme color\|mono` | switch icon theme |
 | `pc lang en\|ru` | switch language |
 | `pc wake <MAC\|IP> [--dry-run]` | Wake-on-LAN magic packet |
-| `pc hibernate` / `pc shutdown` / `pc restart` | power actions |
+| `pc sleep` / `pc hibernate` | suspend (S3) / hibernate |
+| `pc shutdown` / `pc restart` | power off / restart |
 | `pc purge` | stop tray, remove wake timer and delete pcoffee settings |
-
-Aliases: `on` = `hold`, `off` / `reset` = `release`, `st` = `status`.
+| `pc help` | show this help |
 
 ## Remote over SSH
 
@@ -107,16 +114,7 @@ To wake the PC when it is asleep, run `python3 scripts/wake.py <MAC|IP>` on an a
 
 ## Building from source
 
-For contributors or manual builds on Windows 10/11 with the built-in .NET Framework compiler (no SDK needed):
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
-.\bin\pc.exe install
-.\bin\pc.exe hold 90
-.\bin\pc.exe st
-```
-
-`scripts\build.ps1` creates `bin\pcoffee.exe` and `bin\pc.exe`; `.\bin\pc.exe install` adds `bin` to your user `PATH` and starts the tray. Tests, packaging and release builds are described in [docs/build.md](docs/build.md).
+See [docs/build.md](docs/build.md) for build, test, packaging and release instructions.
 
 ## Cleanup
 

@@ -8,7 +8,7 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 
 ## CLI presentation
 
-- Help opens with the project caption from the language resources, then a single flat command list: one command per line, no section headers, no compound command lines, descriptions aligned in one column.
+- Help opens with the project caption from the language resources, then a single flat command list: one command per line, no section headers, no compound command lines, descriptions aligned in one column. Alternative tokens use `|` (`pc status | st`, `pc display hold | release`); `/` separates meanings in descriptions. The canonical command comes before its alias, and command naming follows the rule in [AGENTS.md](../AGENTS.md).
 - Status is terse and parses cleanly in a terminal: an OFF state is one line; an ON state has an `ON` header, a blank line, then one aligned line per active timer. Times align in their own column.
 - Tooltips repeat the state compactly and fit the Windows tray tooltip length limit.
 
@@ -18,7 +18,7 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 - Top-level timer groups appear in hold > sleep > awake order and are localized (`Hold` / `Sleep` / `Awake` in English; `Не спать` / `Усыпить` / `Разбудить` in Russian). Submenu item labels stay lowercase; each group has one custom item `set...` (`настроить...`) opening the shared picker, and duration presets read like `for 30 min` / `after 30 min`.
 - Each timer group starts with `Reset` (disabled when that group has no timer), then a separator, `set...`, a separator, and presets.
 - An active group gets a clock suffix on its top-level label (never a prefix, so the text does not shift).
-- Below the groups: separator, display, theme, language, separator, Sleep now, Exit. Unavailable admin-only awake actions are disabled and marked where space allows.
+- Below the groups: separator, `Display hold`, `Turn off display 🖥️`, separator, theme, language, separator, `Power options` submenu (Sleep now, Hibernate, Shut down, Restart), Exit. Unavailable admin-only awake actions are disabled and marked where space allows.
 
 ## Time picker dialog
 

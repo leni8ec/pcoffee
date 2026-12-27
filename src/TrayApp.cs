@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -186,13 +187,36 @@ namespace Pcoffee
             _menuDisplay.CheckOnClick = true;
             _menuDisplay.Checked = _displayOn;
             menu.Items.Add(_menuDisplay);
+            menu.Items.Add(new ToolStripMenuItem(Loc.T("turnOffDisplay"), null, delegate { Native.TurnOffDisplay(); }));
+            menu.Items.Add(new ToolStripSeparator());
             _menuTheme = new ToolStripMenuItem(Loc.Theme == "mono" ? Loc.T("themeNext") : Loc.T("theme"), null, OnTheme);
             menu.Items.Add(_menuTheme);
             _menuLang = new ToolStripMenuItem(Loc.T("lang"), null, OnLang);
             menu.Items.Add(_menuLang);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Loc.T("sleep"), null, delegate { Handle("sleep:now"); });
+            var powerGroup = new ToolStripMenuItem(Loc.T("groupPower"));
+            powerGroup.DropDownItems.Add(Loc.T("sleep"), null, delegate { Handle("sleep:now"); });
+            powerGroup.DropDownItems.Add(Loc.T("hibernateItem"), null, delegate
+            {
+                ConfirmAndRun("hibernateItem", delegate { Native.SetSuspendState(true, true, false); });
+            });
+            powerGroup.DropDownItems.Add(Loc.T("shutdownItem"), null, delegate
+            {
+                ConfirmAndRun("shutdownItem", delegate { Process.Start("shutdown.exe", "/s /t 0"); });
+            });
+            powerGroup.DropDownItems.Add(Loc.T("restartItem"), null, delegate
+            {
+                ConfirmAndRun("restartItem", delegate { Process.Start("shutdown.exe", "/r /t 0"); });
+            });
+            menu.Items.Add(powerGroup);
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
+        }
+
+        private static void ConfirmAndRun(string labelKey, Action action)
+        {
+            string question = Loc.T("confirmPower", Loc.T(labelKey));
+            if (MessageBox.Show(question, "pcoffee", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                action();
         }
 
         private void OpenPicker(string title, string timerKey, string verb)
@@ -419,9 +443,14 @@ namespace Pcoffee
             }
             catch (Exception ex)
             {
-                reply = Loc.T("err", ex.GetBaseException().Message);
+                reply = Pipe.ErrorPrefix + Loc.T("err", ex.GetBaseException().Message);
             }
             return reply ?? "";
+        }
+
+        private static string Fail(string message)
+        {
+            return Pipe.ErrorPrefix + message;
         }
 
         private string Handle(string command)
@@ -435,29 +464,24 @@ namespace Pcoffee
                     if (parts.Length > 1)
                     {
                         string sub = parts[1].ToLowerInvariant();
-                        if (sub == "reset" || sub == "release")
+                        if (sub == "reset")
                             return ApplyState(false, DateTime.MinValue, _wakeAt, _sleepAt);
                         return HandleTimed("hold", command);
                     }
                     return ApplyState(true, DateTime.MinValue, _wakeAt, _sleepAt);
-                case "on":
-                    return ApplyState(true, DateTime.MinValue, _wakeAt, _sleepAt);
                 case "release":
-                case "off":
-                case "reset":
                     return ReleaseAll();
                 case "awake_reset":
                     if (_wakeAt != DateTime.MinValue && !WakeTimer.Clear())
-                        return Loc.T("errAdmin");
+                        return Fail(Loc.T("errAdmin"));
                     return ApplyState(_awake, _holdUntil, DateTime.MinValue, _sleepAt);
                 case "awake_set":
                     if (parts.Length < 2 ||
                         !DateTime.TryParseExact(parts[1], "yyyyMMddHHmm", CultureInfo.InvariantCulture,
                             DateTimeStyles.None, out target))
-                        return Loc.T("errSchedule");
+                        return Fail(Loc.T("errSchedule"));
                     return SetWakeTimer(target);
                 case "hold_reset":
-                case "hold_release":
                     return ApplyState(false, DateTime.MinValue, _wakeAt, _sleepAt);
                 case "sleep_reset":
                     return ApplyState(_awake, _holdUntil, _wakeAt, DateTime.MinValue);
@@ -477,17 +501,35 @@ namespace Pcoffee
                         }
                         return HandleTimed("sleep", command);
                     }
-                    return Loc.T("errSleepAfter");
+                    Native.SetSuspendState(false, true, false);
+                    return StatusText();
                 case "display":
                     if (parts.Length > 1)
                     {
-                        _displayOn = parts[1] == "on";
-                        _menuDisplay.Checked = _displayOn;
-                        _stateChanged.Set();
+                        string sub = parts[1].ToLowerInvariant();
+                        if (sub == "hold")
+                        {
+                            _displayOn = true;
+                            _menuDisplay.Checked = true;
+                            _stateChanged.Set();
+                            return Loc.T("displayOn");
+                        }
+                        if (sub == "release")
+                        {
+                            _displayOn = false;
+                            _menuDisplay.Checked = false;
+                            _stateChanged.Set();
+                            return Loc.T("displayOff");
+                        }
+                        if (sub == "off")
+                        {
+                            Native.TurnOffDisplay();
+                            return Loc.T("displayOffNow");
+                        }
                     }
-                    return Loc.T(_displayOn ? "displayOn" : "displayOff");
+                    return Fail(Loc.T("errDisplay"));
                 case "lang":
-                    if (parts.Length < 2 || !Loc.HasLang(parts[1])) return Loc.T("errLang");
+                    if (parts.Length < 2 || !Loc.HasLang(parts[1])) return Fail(Loc.T("errLang"));
                     Loc.Lang = parts[1];
                     Loc.Save();
                     BuildMenu(_icon.ContextMenuStrip);
@@ -495,14 +537,20 @@ namespace Pcoffee
                     return Loc.T("langSet");
                 case "theme":
                     if (parts.Length < 2 || (parts[1] != "color" && parts[1] != "mono"))
-                        return Loc.T("errTheme");
+                        return Fail(Loc.T("errTheme"));
                     Loc.Theme = parts[1];
                     Loc.Save();
                     UpdateUI();
                     return Loc.T("themeSet") + ": " + Loc.Theme;
                 case "status": return StatusText();
-                case "exit": _wantExit = true; return Loc.T("bye");
-                default: return Loc.T("errUnknown", verb);
+                case "tray":
+                    if (parts.Length > 1 && parts[1].ToLowerInvariant() == "exit")
+                    {
+                        _wantExit = true;
+                        return Loc.T("bye");
+                    }
+                    return Fail(Loc.T("errTray"));
+                default: return Fail(Loc.T("errUnknown", verb));
             }
         }
 
@@ -535,14 +583,14 @@ namespace Pcoffee
         private string HandleTimed(string verb, string command)
         {
             int sep = command.IndexOf(':');
-            if (sep < 0) return verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes");
+            if (sep < 0) return Fail(verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes"));
             string value = command.Substring(sep + 1);
             DateTime now = DateTime.Now;
             bool absolute;
             int minutes;
             DateTime clock;
             if (!TimeSpec.TryParsePrefixed(value, now, out absolute, out minutes, out clock))
-                return verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes");
+                return Fail(verb == "sleep" ? Loc.T("errSleepAfter") : Loc.T("errMinutes"));
             DateTime target = absolute ? clock : now.AddMinutes(minutes);
             return verb == "hold" ? SetHoldTimer(target) : SetSleepTimer(target);
         }
