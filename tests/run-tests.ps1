@@ -44,3 +44,6 @@ if ($LASTEXITCODE -ne 0) { throw "Test build failed (exit code $LASTEXITCODE)" }
 & $out
 $testExit = $LASTEXITCODE
 if ($testExit -ne 0 -or $failed) { exit 1 }
+
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'release-notes.tests.ps1')
+if ($LASTEXITCODE -ne 0) { exit 1 }

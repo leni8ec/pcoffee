@@ -15,7 +15,7 @@ This note records the release steps and the submission pipelines for Scoop and W
    git push origin main
    git push origin v0.1.0
    ```
-4. `.github/workflows/release.yml` runs on the tag. It verifies the tag against the version metadata, builds and tests the tagged commit, packages `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, generates SLSA build provenance with `actions/attest@v4`, publishes `pcoffee.zip` to the GitHub Release, and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`. The asset URL is:
+4. `.github/workflows/release.yml` runs on the tag. It verifies the tag against the version metadata, builds and tests the tagged commit, packages `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, generates SLSA build provenance with `actions/attest@v4`, generates GitHub Release notes from `feat`/`fix` commits since the previous `v*` tag via `scripts\release-notes.ps1`, publishes `pcoffee.zip` to the GitHub Release, and commits its SHA256 into `bucket/pcoffee.json` and the WinGet installer manifest on `main`. Release notes show `Features` first and `Fixes` second, each newest commit first, and omit other conventional types and internal scopes (`docs`, `research`, `initiative`, `release`, `plans`, `ci`, `test`). The asset URL is:
    `https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip`
 5. Verify the published release and its attestation:
    ```powershell
@@ -35,7 +35,7 @@ This note records the release steps and the submission pipelines for Scoop and W
 ## GitHub Actions, builds and releases
 
 - `.github/workflows/tests.yml` runs `scripts\build.ps1` and `tests\run-tests.ps1` on `windows-latest` for pushes to `main`, every pull request, and manual dispatches. The job is named `build-and-test`.
-- `.github/workflows/release.yml` runs on `v*` tags. The job `release` verifies tag metadata, builds, tests, packages, attests, publishes the GitHub Release asset, and records the archive hash in the Scoop and WinGet manifests on `main`.
+- `.github/workflows/release.yml` runs on `v*` tags. The job `release` verifies tag metadata, builds, tests, packages, attests, generates release notes from `feat`/`fix` commits, publishes the GitHub Release asset, and records the archive hash in the Scoop and WinGet manifests on `main`.
 - `scripts\build.ps1` builds into ignored `bin\`, and `scripts\package.ps1` writes ignored `dist\pcoffee.zip`; binaries are not committed, while source and manifests are. For public repositories standard GitHub-hosted runners and release assets are free within GitHub's fair-use limits; private repositories consume included Actions minutes/storage.
 - Decision: do not enable PR-gating branch protection on `main`. Solo development pushes `main` directly as rolling latest; stable releases are immutable tags (`v0.1.0`) with the tested `pcoffee.zip` asset. CI runs on every push and PR and reports status, but does not block direct pushes. The release workflow also pushes its manifest-hash commit directly to `main`; requiring pull requests would block that automation. If external contributors make PR gating desirable later, enable "Require a pull request before merging" plus required status check `build-and-test`, and adjust the release-workflow push accordingly.
 

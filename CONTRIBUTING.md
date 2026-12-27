@@ -6,6 +6,7 @@ Project rules live in [AGENTS.md](AGENTS.md); the documentation map is in [INDEX
 
 - Follow [docs/behavior.md](docs/behavior.md), [docs/style.md](docs/style.md), [docs/icons.md](docs/icons.md), and [docs/architecture.md](docs/architecture.md). Keep documentation on intent, contracts, and observable behavior rather than implementation details.
 - Run the test script after changing time parsing, timer rules, localization, or the picker.
+- Use Conventional Commits for public changes: GitHub Release notes include `feat` entries first, then `fix`, newest first since the previous `v*` tag; other types and internal scopes (`docs`, `research`, `initiative`, `release`, `plans`, `ci`, `test`) are omitted.
 
 ## Before opening a PR
 
