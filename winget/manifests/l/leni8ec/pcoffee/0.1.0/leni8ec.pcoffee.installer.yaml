@@ -11,6 +11,6 @@ Installers:
   - RelativeFilePath: pc.exe
     PortableCommandAlias: pc
   InstallerUrl: https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip
-  InstallerSha256: A784ABE103E12BA630DBE9D3FF57CFCC3D47BA8B9FCA9DAFF0984DD782F02C77
+  InstallerSha256: 746C11CA3AD8D574880564A71104F3959FB70F9673281E907E8A592D7F113021
 ManifestType: installer
 ManifestVersion: 1.28.0
