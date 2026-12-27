@@ -31,7 +31,7 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 **Tray**
 - Left-click the coffee icon to toggle ON / OFF; right-click opens the menu, and the tooltip shows the current state.
 - Two icon themes (`color` and `mono`) and one indicator dot per active timer.
-- Optional autostart at Windows sign-in from `Power options` → `Autostart` or `pc tray autostart add`.
+- Optional autostart at Windows sign-in from the top-level `Autostart` menu item or `pc tray autostart add`.
 - English and Russian interface, switchable in the menu or CLI.
 
 **Three timers**

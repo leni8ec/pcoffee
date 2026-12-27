@@ -27,8 +27,11 @@ namespace Pcoffee
         private ToolStripMenuItem _menuTheme;
         private ToolStripMenuItem _menuLang;
         private ToolStripMenuItem _menuAutostart;
+        private ToolStripMenuItem _powerHibernate, _powerShutdown, _powerRestart;
         private ToolStripMenuItem _resetAwake, _resetHold, _resetSleep;
         private ToolStripMenuItem _groupHold, _groupSleep, _groupAwake;
+        private readonly PowerConfirm _powerConfirm = new PowerConfirm();
+        private bool _suppressPowerClose;
 
         private volatile bool _awake;
         private volatile bool _displayOn;
@@ -195,38 +198,73 @@ namespace Pcoffee
             _menuLang = new ToolStripMenuItem(Loc.T("lang"), null, OnLang);
             menu.Items.Add(_menuLang);
             menu.Items.Add(new ToolStripSeparator());
-            var powerGroup = new ToolStripMenuItem(Loc.T("groupPower"));
-            powerGroup.DropDownItems.Add(Loc.T("sleep"), null, delegate { Handle("sleep:now"); });
-            powerGroup.DropDownItems.Add(Loc.T("hibernateItem"), null, delegate
-            {
-                ConfirmAndRun("hibernateItem", delegate { Native.SetSuspendState(true, true, false); });
-            });
-            powerGroup.DropDownItems.Add(Loc.T("shutdownItem"), null, delegate
-            {
-                ConfirmAndRun("shutdownItem", delegate { Process.Start("shutdown.exe", "/s /t 0"); });
-            });
-            powerGroup.DropDownItems.Add(Loc.T("restartItem"), null, delegate
-            {
-                ConfirmAndRun("restartItem", delegate { Process.Start("shutdown.exe", "/r /t 0"); });
-            });
-            powerGroup.DropDownItems.Add(new ToolStripSeparator());
             _menuAutostart = new ToolStripMenuItem(Loc.T("autostart"), null, OnAutostart);
             _menuAutostart.CheckOnClick = true;
             _menuAutostart.Checked = Autostart.IsEnabled();
-            powerGroup.DropDownItems.Add(_menuAutostart);
-            powerGroup.DropDownOpening += delegate
-            {
-                if (_menuAutostart != null) _menuAutostart.Checked = Autostart.IsEnabled();
-            };
+            menu.Items.Add(_menuAutostart);
+            var powerGroup = new ToolStripMenuItem(Loc.T("groupPower"));
+            powerGroup.DropDownItems.Add(Loc.T("sleep"), null, delegate { Handle("sleep:now"); });
+            powerGroup.DropDownItems.Add(new ToolStripSeparator());
+            _powerHibernate = CreatePowerItem("hibernateItem", delegate { Native.SetSuspendState(true, true, false); });
+            _powerShutdown = CreatePowerItem("shutdownItem", delegate { Process.Start("shutdown.exe", "/s /t 0"); });
+            _powerRestart = CreatePowerItem("restartItem", delegate { Process.Start("shutdown.exe", "/r /t 0"); });
+            powerGroup.DropDownItems.Add(_powerHibernate);
+            powerGroup.DropDownItems.Add(_powerShutdown);
+            powerGroup.DropDownItems.Add(_powerRestart);
+            powerGroup.DropDown.Opening += delegate { ResetPowerItems(); };
+            powerGroup.DropDown.Closing += OnPowerMenuClosing;
+            powerGroup.DropDown.Closed += delegate { ResetPowerItems(); };
             menu.Items.Add(powerGroup);
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
 
-        private static void ConfirmAndRun(string labelKey, Action action)
+        private static string PowerLabel(string labelKey, bool armed)
         {
-            string question = Loc.T("confirmPower", Loc.T(labelKey));
-            if (MessageBox.Show(question, "pcoffee", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            return Loc.T(labelKey) + " " + Loc.T(armed ? "lockOpen" : "lockClosed");
+        }
+
+        private ToolStripMenuItem CreatePowerItem(string labelKey, Action action)
+        {
+            var item = new ToolStripMenuItem(PowerLabel(labelKey, false));
+            item.Tag = labelKey;
+            item.Click += delegate
+            {
+                if (!_powerConfirm.Click(labelKey))
+                {
+                    _suppressPowerClose = true;
+                    UpdatePowerLabels();
+                    return;
+                }
+                UpdatePowerLabels();
                 action();
+            };
+            return item;
+        }
+
+        private void UpdatePowerLabels()
+        {
+            foreach (ToolStripMenuItem item in new[] { _powerHibernate, _powerShutdown, _powerRestart })
+            {
+                if (item == null) continue;
+                string labelKey = (string)item.Tag;
+                item.Text = PowerLabel(labelKey, _powerConfirm.Armed == labelKey);
+            }
+        }
+
+        private void ResetPowerItems()
+        {
+            _powerConfirm.Reset();
+            _suppressPowerClose = false;
+            UpdatePowerLabels();
+        }
+
+        private void OnPowerMenuClosing(object sender, ToolStripDropDownClosingEventArgs e)
+        {
+            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && _suppressPowerClose)
+            {
+                e.Cancel = true;
+                _suppressPowerClose = false;
+            }
         }
 
         private void OpenPicker(string title, string timerKey, string verb)
@@ -653,6 +691,27 @@ namespace Pcoffee
                 }
                 if (_wantExit) return;
             }
+        }
+    }
+
+    internal sealed class PowerConfirm
+    {
+        public string Armed { get; private set; }
+
+        public bool Click(string id)
+        {
+            if (Armed == id)
+            {
+                Armed = null;
+                return true;
+            }
+            Armed = id;
+            return false;
+        }
+
+        public void Reset()
+        {
+            Armed = null;
         }
     }
 }

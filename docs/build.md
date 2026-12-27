@@ -23,7 +23,7 @@ The manifest enables PerMonitorV2 DPI awareness. Close the running tray (`pc tra
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-The script adds `bin` to the user `PATH` and starts the tray. For autostart at Windows sign-in, run `pc tray autostart add` or enable `Power options` → `Autostart` in the tray menu; this writes the current user's `Run` registry value without elevation.
+The script adds `bin` to the user `PATH` and starts the tray. For autostart at Windows sign-in, run `pc tray autostart add` or enable the top-level `Autostart` item in the tray menu; this writes the current user's `Run` registry value without elevation.
 
 The repository root is a Scoop bucket: `bucket/pcoffee.json` installs both `pcoffee.exe` and `pc.exe` from the `pcoffee.zip` GitHub release asset. Release packaging must ship both executables and keep the manifest hashes in sync with the uploaded archive.
 

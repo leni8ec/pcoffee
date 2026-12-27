@@ -33,6 +33,7 @@ namespace Pcoffee.Tests
             RunTimerRuleTests();
             RunLocalizationTests();
             RunAutostartTests();
+            RunPowerConfirmTests();
             RunPickerTests();
             Console.WriteLine();
             Console.WriteLine("Passed: " + passes + ", failed: " + failures);
@@ -184,6 +185,27 @@ namespace Pcoffee.Tests
                 "\"C:\\Program Files\\pcoffee\\pcoffee.exe\" --tray");
             Check("autostart: simple path",
                 Autostart.BuildCommand(@"C:\pcoffee\pcoffee.exe") == "\"C:\\pcoffee\\pcoffee.exe\" --tray");
+        }
+
+        private static void RunPowerConfirmTests()
+        {
+            var state = new PowerConfirm();
+            Check("power confirm: first click arms, second executes",
+                !state.Click("hibernateItem") && state.Armed == "hibernateItem" &&
+                state.Click("hibernateItem") && state.Armed == null);
+            Check("power confirm: clicking another item moves the arm",
+                !state.Click("shutdownItem") && !state.Click("restartItem") &&
+                state.Armed == "restartItem" && state.Click("restartItem"));
+            state.Reset();
+            Check("power confirm: reset clears the arm",
+                !state.Click("restartItem") && state.Armed == "restartItem" &&
+                ResetAndCheckCleared(state));
+        }
+
+        private static bool ResetAndCheckCleared(PowerConfirm state)
+        {
+            state.Reset();
+            return state.Armed == null;
         }
 
         private static TextBox TargetBox(TimePickerForm form)
