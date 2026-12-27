@@ -8,6 +8,20 @@ Research date: 2026-12-27. Scope: where to run command-level and integration tes
 - Real CLI behavior adds process boundaries: `pc.exe` talks to the running tray over a per-user named pipe; `pc tray start/exit`, timers, status, language/theme, purge, scheduled wake task, Wake-on-LAN, display and power actions exercise OS services.
 - The tray is a WinForms GUI process. Even when GUI appearance is out of scope, testable CLI timer commands need the tray process running in an interactive user session (auto-logon or an interactive test session). A bare headless WinRM/SSH session may not host tray UI correctly.
 - Power actions (`sleep`, `hibernate`, `shutdown`, `restart`, `display off`, armed wake timer) must never run against the working host and may behave differently or be unsupported in virtual hardware.
+- Main local test target: timer behavior — hold/sleep/awake scheduling, status, set/reset/cancel, and safe hold expiry. Shutdown/hibernate/restart mostly delegate to Windows built-in functionality and are secondary.
+- SSH can be tested in the reverse direction: connect from Windows Sandbox (or WSL, a Mac, or a server) to a Windows host with OpenSSH Server and run `pc help`, `pc tray start`, and timer set/remove commands. Inbound SSH into the Sandbox is not required for this path.
+
+## Chosen approach: Windows Sandbox
+
+Decision (2026-12-27): use Windows Sandbox as the primary local environment for CLI, tray, and timer tests; keep GitHub Actions for unit tests and non-interactive checks.
+
+- Windows Sandbox provides a normal Windows desktop in a window, so the WinForms tray, named-pipe IPC, and CLI timer commands can run without downloading a separate Windows ISO or installing a third-party hypervisor.
+- Typical uses: clean disposable environment for testing unknown software, installers, experiments, and checking that changes do not pollute the host. Each launch is fresh; closing the window discards all guest changes.
+- `.wsb` configuration supports mapped host folders and a logon command, so test files and a smoke script can be mounted and started automatically.
+- Enable it on Windows Pro/Enterprise/Education through Windows Features or elevated PowerShell:
+  `Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All`
+  A restart is required before first use. No separate Windows download is needed.
+- Limits: one instance at a time, no snapshots/persistent guest, Windows Home unsupported, provider virtualization must be enabled. Virtual power behavior is not a substitute for hardware sleep/wake testing.
 
 ## Containers are not the main fit
 
@@ -32,7 +46,7 @@ Research date: 2026-12-27. Scope: where to run command-level and integration tes
 | Unit tests (`TestRunner.cs`) | Yes | Yes (current CI) | Yes | Yes |
 | Safe CLI (`help`, errors, parsing, `--dry-run`) | Yes | Yes | Yes | Yes |
 | Tray + CLI IPC (timers, status, theme/language) | Yes — desktop session available | Not reliable — no interactive tray session | Yes — auto-logon interactive session | Yes |
-| SSH control from another host | Not recommended — no documented inbound port forwarding, sshd not enabled in fresh image | No — ephemeral runner, no inbound route | Yes — bridged/NAT port forwarding with OpenSSH Server | Yes |
+| SSH control from another host | Reverse direction works (Sandbox/WSL/Mac → Windows host with OpenSSH Server); inbound SSH into Sandbox not recommended — no documented port forwarding and sshd is not enabled in fresh image | No — ephemeral runner, no inbound route | Yes — bridged/NAT port forwarding with OpenSSH Server | Yes |
 | Wake-on-LAN send/dry-run | Yes for dry-run/local packet send | Yes for dry-run/local packet send | Yes for dry-run/local packet send | Yes |
 | Real Wake-on-LAN wake | No — virtual NIC/wake is not faithful | No | Partial/unreliable — depends on virtual NIC and host sleep | Yes |
 | Scheduled wake timer create/remove | Partial — task operations only; real wake from sleep is not faithful | No — do not touch runner power | Yes for task operations; real wake depends on VM sleep support (`powercfg /a`) | Yes |
@@ -56,7 +70,7 @@ Research date: 2026-12-27. Scope: where to run command-level and integration tes
 
 1. **Keep unit tests fast and dependency-free** (`tests/TestRunner.cs` + `tests/run-tests.ps1`). They run on any Windows host and in existing CI.
 2. **Non-destructive integration tests in CI**: add a separate workflow/job (or a local command script) that builds both executables, starts a tray in an isolated user/session where possible, exercises CLI status/help/error codes and safely set/reset short timers, and verifies process exits. Keep destructive power actions out of CI.
-3. **Lightweight local sandbox**: add a committed `.wsb` profile that maps the repository read-only and runs a smoke-test script (`pc help`, `pc status`, safe timer set/reset, purge on a writable workspace copy). Windows Sandbox provides a full desktop session, so it can also launch the tray and exercise UI/IPC smoke paths; it is the lowest-friction disposable check on Windows Pro/Enterprise.
+3. **Lightweight local sandbox (chosen path)**: add a committed `.wsb` profile that maps the repository read-only and runs a smoke-test script (`pc help`, `pc status`, safe timer set/reset and expiry, tray launch/exit, purge on a writable workspace copy, reverse SSH checks from the host/other devices). Windows Sandbox provides a full desktop session, so it can launch the tray and exercise UI/IPC paths; it is the lowest-friction disposable check on Windows Pro/Enterprise.
 4. **Full headless VM harness**: provision a clean Windows VM with a snapshot; drive it through PowerShell Direct (Hyper-V) or OpenSSH/WinRM (QEMU/VirtualBox/cloud); copy a test build, auto-logon if tray IPC is needed, run tests, collect exit codes/logs, then revert the snapshot. Use Packer or a small documented provisioning script if the image must be rebuilt; do not make the test depend on a manually prepared desktop.
 5. **Power-state tests**: treat sleep/hibernate/restart/display-off and wake-timer wake-up as a separate opt-in manual/nightly suite on a disposable VM or dedicated physical test machine. Verify the result (event log/power state) after reboot; never run these on the working host or shared CI.
 
