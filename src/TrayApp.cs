@@ -221,7 +221,7 @@ namespace Pcoffee
             powerGroup.DropDown.Closing += OnPowerMenuClosing;
             powerGroup.DropDown.Closed += delegate { PostToUi(ResetPowerItems); };
             menu.Items.Add(powerGroup);
-            menu.Items.Add(Loc.T("about", Program.VersionNumber()), null, delegate
+            var aboutItem = new ToolStripMenuItem(Loc.T("about", Program.VersionNumber()), null, delegate
             {
                 try
                 {
@@ -236,6 +236,8 @@ namespace Pcoffee
                     MessageBox.Show(Loc.T("err", ex.Message), "pcoffee", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             });
+            aboutItem.ForeColor = Color.FromArgb(128, 105, 87);
+            menu.Items.Add(aboutItem);
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
 

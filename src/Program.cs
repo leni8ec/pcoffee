@@ -146,7 +146,7 @@ namespace Pcoffee
 
         internal static string VersionText()
         {
-            return "pcoffee " + VersionNumber();
+            return "☕ pcoffee " + VersionNumber();
         }
 
         private static void PrintReply(string reply)
