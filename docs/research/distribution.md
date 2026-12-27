@@ -50,13 +50,13 @@ scoop bucket add pcoffee https://github.com/leni8ec/pcoffee
 scoop install pcoffee
 ```
 
-Test `pcoffee` (tray shortcut) and `pc status` (CLI), then `scoop uninstall pcoffee` and `scoop bucket rm pcoffee` if needed. `checkver` (`github`) and `autoupdate` keep the manifest updatable from GitHub releases.
+Test `pcoffee` (tray shortcut) and `pc status` (CLI), then `scoop uninstall pcoffee` and `scoop bucket rm pcoffee` if needed. Verified on 2026-12-27 with Scoop v0.6.0: install checked the SHA256, created both shims, `pc help` and `pc status` worked, and uninstall/bucket removal left the environment clean. `checkver` (`github`) and `autoupdate` keep the manifest updatable from GitHub releases.
 
 ### Scoop Extras submission
 
-Source: [Scoop contribution guidelines](https://github.com/ScoopInstaller/.github/blob/main/.github/CONTRIBUTING.md) and [Extras README](https://github.com/ScoopInstaller/Extras).
+Source: [Scoop contribution guidelines](https://github.com/ScoopInstaller/.github/blob/main/.github/CONTRIBUTING.md), [Extras README](https://github.com/ScoopInstaller/Extras), and the Extras package-request issue form.
 
-1. Open an issue in `ScoopInstaller/Extras` proposing the new package with details; maintainers explicitly do not welcome random PRs without an accepted issue. Wait for approval.
+1. Open an issue in `ScoopInstaller/Extras` proposing the new package with details; maintainers explicitly do not welcome random PRs without an accepted issue. Wait for approval. The package-request form requires a reasonably well-known, widely used project (for GitHub projects, at least 100 stars and/or 50 forks); pcoffee currently has 0 stars and 0 forks, so submission is blocked until it meets the criteria or maintainers accept an exception.
 2. Fork `ScoopInstaller/Extras`, create a branch from `master`, and add `bucket/pcoffee.json` (same manifest as in this repository's `bucket/`).
 3. Manifest requirements already matched: field order (`version`, `description`, `homepage`, `license`, `architecture`, `bin`, `shortcuts`, `checkver`, `autoupdate`), 4-space indentation, SPDX `MIT`, explicit `architecture`, portable binaries, working `checkver`/`autoupdate`. Release asset must contain both executables and the hash must match the published zip.
 4. Test install, shortcuts, CLI, uninstall, persistence; keep the PR to one manifest only.
@@ -65,7 +65,7 @@ Source: [Scoop contribution guidelines](https://github.com/ScoopInstaller/.githu
 
 ## WinGet
 
-Status: manifests are prepared and locally validated, but not yet submitted or accepted in `microsoft/winget-pkgs`. `winget install leni8ec.pcoffee` does not work yet, so the README intentionally omits WinGet installation until acceptance (tracked in [PLANS.md](../../PLANS.md)).
+Status: submitted in PR https://github.com/microsoft/winget-pkgs/pull/518743 on 2026-12-27; pending CLA/validation and acceptance in `microsoft/winget-pkgs`. `winget install leni8ec.pcoffee` does not work yet, so the README intentionally omits WinGet installation until acceptance (tracked in [PLANS.md](../../PLANS.md)).
 
 Prepared manifests: `winget/manifests/l/leni8ec/pcoffee/0.1.0/` (`version`, `locale.en-US`, `installer`), using manifest schema `1.28.0` and package identifier `leni8ec.pcoffee`. The installer is a zip with nested portable executables (`pcoffee.exe` and `pc.exe`, command aliases `pcoffee` and `pc`).
 
@@ -91,6 +91,6 @@ Sources: [winget-pkgs README](https://github.com/microsoft/winget-pkgs), [Author
 1. Publish the GitHub Release with `pcoffee.zip` and make sure the hash in the installer manifest matches it. After acceptance, restore the `Install with winget` section in both READMEs and mark the item done in [PLANS.md](../../PLANS.md).
 2. Fork `microsoft/winget-pkgs`, create a branch, and copy the directory tree `winget/manifests/l/leni8ec/pcoffee/0.1.0/` into the fork at the identical path `manifests/l/leni8ec/pcoffee/0.1.0/`. Directory segments match the PackageIdentifier case-sensitively.
 3. Keep the PR to manifest files only, one package version per PR. Routine manifest submissions do not need a separate issue first.
-4. Open the PR with a descriptive title (for example `Add leni8ec.pcoffee version 0.1.0`). The WinGet Validation Pipeline runs automatically on the PR; complete the Microsoft CLA bot request once if prompted.
+4. Open the PR with a descriptive title (for example `New package: leni8ec.pcoffee version 0.1.0`). The WinGet Validation Pipeline runs automatically on the PR; complete the Microsoft CLA bot request once if prompted.
 5. Future versions can be updated manually with a new version directory or with `wingetcreate update leni8ec.pcoffee --version <version> --urls <zip-url>` (from `winget install wingetcreate`), then validated and submitted as a PR.
 6. Installer policy: archive installers are allowed when the nested installer is a supported type; portable executables are supported in `zip` archives. Scripts (`.bat`/`.ps1`) are not valid installers.
