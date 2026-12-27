@@ -158,6 +158,7 @@ namespace Pcoffee.Tests
             Check("loc: help groups commands and lists purge/start",
                 Loc.T("help").Contains("pc purge") && Loc.T("help").Contains("pc tray start | exit") &&
                 Loc.T("help").Contains("pc tray autostart add | remove") &&
+                Loc.T("help").Contains("pc -v | --version") &&
                 Loc.T("help").Contains("pc status | st") &&
                 Loc.T("help").Contains("pc display hold | release") && Loc.T("help").Contains("pc display off") &&
                 Loc.T("help").Contains("pc sleep now") && Loc.T("help").Contains("pc sleep | hibernate") &&
@@ -166,6 +167,8 @@ namespace Pcoffee.Tests
                 Loc.T("help").IndexOf("pc tray start | exit") >= 0 &&
                 Loc.T("help").IndexOf("pc tray start | exit") < Loc.T("help").IndexOf("pc tray autostart add | remove") &&
                 Loc.T("help").IndexOf("pc tray autostart add | remove") < Loc.T("help").IndexOf("pc hold"));
+            Check("version: pcoffee X.Y.Z",
+                System.Text.RegularExpressions.Regex.IsMatch(Program.VersionText(), @"^pcoffee \d+\.\d+\.\d+$"));
             Check("loc: ru duration", Loc.T("durHM", 1, 30) == "1 ч 30 мин");
             Loc.Lang = "en";
             Check("loc: en ok", Loc.T("ok") == "OK");

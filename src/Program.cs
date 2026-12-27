@@ -137,6 +137,11 @@ namespace Pcoffee
             PrintReply(reply);
         }
 
+        internal static string VersionText()
+        {
+            return "pcoffee " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        }
+
         private static void PrintReply(string reply)
         {
             if (reply.StartsWith(Pipe.ErrorPrefix, StringComparison.Ordinal))
@@ -292,9 +297,19 @@ namespace Pcoffee
         private static void AttachParentConsole()
         {
             Native.AttachConsole(AttachParentProcess);
-            try { Console.OutputEncoding = new UTF8Encoding(false); }
+            try
+            {
+                Console.OutputEncoding = new UTF8Encoding(false);
+                Stream stdout = Console.OpenStandardOutput();
+                if (stdout != null)
+                    Console.SetOut(new StreamWriter(stdout, new UTF8Encoding(false)) { AutoFlush = true });
+                Stream stderr = Console.OpenStandardError();
+                if (stderr != null)
+                    Console.SetError(new StreamWriter(stderr, new UTF8Encoding(false)) { AutoFlush = true });
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            catch (ArgumentException) { }
         }
 
         [STAThread]
@@ -326,6 +341,12 @@ namespace Pcoffee
                 args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine(Loc.T("help"));
+                return;
+            }
+            if (args[0] == "-v" || args[0] == "--version" ||
+                args[0].Equals("version", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine(VersionText());
                 return;
             }
 

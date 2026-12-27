@@ -8,6 +8,8 @@ New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 $guiOut = Join-Path $binDir 'pcoffee.exe'
 $cliOut = Join-Path $binDir 'pc.exe'
 $manifest = Join-Path $root 'src\app.manifest'
+$appIcon = Join-Path $binDir 'app.ico'
+& (Join-Path $PSScriptRoot 'make-app-icon.ps1') -OutFile $appIcon
 
 $sources = @(Get-ChildItem (Join-Path $root 'src\*.cs') | ForEach-Object { $_.FullName })
 $languages = @(Get-ChildItem (Join-Path $root 'src\lang\*.json') | ForEach-Object {
@@ -16,7 +18,7 @@ $languages = @(Get-ChildItem (Join-Path $root 'src\lang\*.json') | ForEach-Objec
 $icons = @(Get-ChildItem (Join-Path $root 'src\Icons\*.png') | ForEach-Object {
     '/resource:' + $_.FullName + ',icon.' + $_.BaseName + '.png'
 })
-$common = @('/nologo', "/win32manifest:$manifest",
+$common = @('/nologo', "/win32manifest:$manifest", "/win32icon:$appIcon",
             '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll') +
           $languages + $icons + $sources
 

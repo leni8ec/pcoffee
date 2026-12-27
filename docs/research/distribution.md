@@ -43,7 +43,7 @@ This note records the release steps and the submission pipelines for Scoop and W
 
 ### Custom bucket (this repository)
 
-The repository root is a Scoop bucket: `bucket/pcoffee.json`. Once the GitHub Release exists:
+The repository root is a Scoop bucket: `bucket/pcoffee.json`. The manifest exposes `pc.exe` as both `pc` and `pcoffee` CLI commands and prints install notes pointing to the short `pc` alias. Once the GitHub Release exists:
 
 ```powershell
 scoop bucket add pcoffee https://github.com/leni8ec/pcoffee

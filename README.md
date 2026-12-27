@@ -74,7 +74,7 @@ scoop bucket add pcoffee https://github.com/leni8ec/pcoffee
 scoop install pcoffee
 ```
 
-This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub release archive.
+This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub release archive and exposes the CLI as both `pc` and `pcoffee`; the Start menu shortcut launches the tray.
 
 ## Commands
 
@@ -99,6 +99,7 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc sleep` / `pc hibernate` | suspend (S3) / hibernate |
 | `pc shutdown` / `pc restart` | power off / restart |
 | `pc purge` | stop tray, remove wake timer, autostart and pcoffee data |
+| `pc -v` / `pc --version` | show version |
 | `pc help` | show this help |
 
 ## Remote over SSH

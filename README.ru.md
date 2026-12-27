@@ -74,7 +74,7 @@ scoop bucket add pcoffee https://github.com/leni8ec/pcoffee
 scoop install pcoffee
 ```
 
-Устанавливаются оба файла — `pcoffee.exe` (трей) и `pc.exe` (CLI) — из архива GitHub Release.
+Устанавливаются оба файла — `pcoffee.exe` (трей) и `pc.exe` (CLI) — из архива GitHub Release; CLI доступен как `pc` и `pcoffee`, а ярлык в меню Пуск запускает трей.
 
 ## Команды
 
@@ -99,6 +99,7 @@ scoop install pcoffee
 | `pc sleep` / `pc hibernate` | усыпить (S3) / гибернация |
 | `pc shutdown` / `pc restart` | выключить / перезагрузить |
 | `pc purge` | остановить трей, удалить таймер пробуждения, автозагрузку и данные pcoffee |
+| `pc -v` / `pc --version` | показать версию |
 | `pc help` | показать справку |
 
 ## Удалённое управление по SSH

@@ -10,8 +10,23 @@
         }
     },
     "bin": [
-        "pcoffee.exe",
-        "pc.exe"
+        [
+            "pc.exe",
+            "pc"
+        ],
+        [
+            "pc.exe",
+            "pcoffee"
+        ]
+    ],
+    "notes": [
+        "☕ ─────────────────────────────── ☕",
+        "  pcoffee is installed. Use the short `pc` alias",
+        "  or `pcoffee` in your terminal:",
+        "    ❯ pc help",
+        "    ❯ pc tray start",
+        "    ❯ pc status",
+        "☕ ─────────────────────────────── ☕"
     ],
     "shortcuts": [
         [
