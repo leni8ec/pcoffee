@@ -31,6 +31,7 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 **Tray**
 - Left-click the coffee icon to toggle ON / OFF; right-click opens the menu, and the tooltip shows the current state.
 - Two icon themes (`color` and `mono`) and one indicator dot per active timer.
+- Optional autostart at Windows sign-in from `Power options` → `Autostart` or `pc tray autostart add`.
 - English and Russian interface, switchable in the menu or CLI.
 
 **Three timers**
@@ -80,6 +81,7 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | Command | What it does |
 |---|---|
 | `pc tray start \| exit` | start tray / close tray |
+| `pc tray autostart add \| remove` | enable / disable autostart at Windows sign-in |
 | `pc status \| st` | show status and active timers |
 | `pc hold` / `pc release` | keep awake / stop holding and cancel all timers |
 | `pc hold 90` / `pc hold until 22:50` | hold for 90 min / until 22:50 |
@@ -96,7 +98,7 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc wake <MAC\|IP> [--dry-run]` | Wake-on-LAN (magic packet) |
 | `pc sleep` / `pc hibernate` | suspend (S3) / hibernate |
 | `pc shutdown` / `pc restart` | power off / restart |
-| `pc purge` | stop tray, remove wake timer and delete pcoffee data |
+| `pc purge` | stop tray, remove wake timer, autostart and pcoffee data |
 | `pc help` | show this help |
 
 ## Remote over SSH
@@ -118,7 +120,7 @@ See [docs/build.md](docs/build.md) for build, test, packaging and release instru
 
 ## Cleanup
 
-Run `pc purge` to stop the tray, remove an armed wake timer and delete `%LOCALAPPDATA%\pcoffee` in one step. Run it from an elevated terminal if a wake timer was armed, because deleting the scheduled task requires administrator rights. To remove the binaries too, run `scoop uninstall pcoffee` for a Scoop install or delete the unpacked folder.
+Run `pc purge` to stop the tray, remove an armed wake timer, remove autostart and delete `%LOCALAPPDATA%\pcoffee` in one step. Run it from an elevated terminal if a wake timer was armed, because deleting the scheduled task requires administrator rights. To remove the binaries too, run `scoop uninstall pcoffee` for a Scoop install or delete the unpacked folder.
 
 ## License
 

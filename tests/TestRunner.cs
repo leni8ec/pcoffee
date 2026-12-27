@@ -32,6 +32,7 @@ namespace Pcoffee.Tests
             RunTimeSpecTests();
             RunTimerRuleTests();
             RunLocalizationTests();
+            RunAutostartTests();
             RunPickerTests();
             Console.WriteLine();
             Console.WriteLine("Passed: " + passes + ", failed: " + failures);
@@ -155,13 +156,15 @@ namespace Pcoffee.Tests
                 Loc.T("pickerTitleAwake") == " ☕ Пробуждение · Настроить время");
             Check("loc: help groups commands and lists purge/start",
                 Loc.T("help").Contains("pc purge") && Loc.T("help").Contains("pc tray start | exit") &&
+                Loc.T("help").Contains("pc tray autostart add | remove") &&
                 Loc.T("help").Contains("pc status | st") &&
                 Loc.T("help").Contains("pc display hold | release") && Loc.T("help").Contains("pc display off") &&
                 Loc.T("help").Contains("pc sleep now") && Loc.T("help").Contains("pc sleep | hibernate") &&
                 Loc.T("help").Contains("pc shutdown | restart") && Loc.T("purged").Length > 0);
             Check("loc: help lists tray commands first",
                 Loc.T("help").IndexOf("pc tray start | exit") >= 0 &&
-                Loc.T("help").IndexOf("pc tray start | exit") < Loc.T("help").IndexOf("pc hold"));
+                Loc.T("help").IndexOf("pc tray start | exit") < Loc.T("help").IndexOf("pc tray autostart add | remove") &&
+                Loc.T("help").IndexOf("pc tray autostart add | remove") < Loc.T("help").IndexOf("pc hold"));
             Check("loc: ru duration", Loc.T("durHM", 1, 30) == "1 ч 30 мин");
             Loc.Lang = "en";
             Check("loc: en ok", Loc.T("ok") == "OK");
@@ -172,6 +175,15 @@ namespace Pcoffee.Tests
             Loc.Lang = "ru";
             Check("loc: missing key falls back to en", Loc.T("missingKey") == "missingKey");
             Loc.Lang = "en";
+        }
+
+        private static void RunAutostartTests()
+        {
+            Check("autostart: quoted tray executable with --tray",
+                Autostart.BuildCommand(@"C:\Program Files\pcoffee\pcoffee.exe") ==
+                "\"C:\\Program Files\\pcoffee\\pcoffee.exe\" --tray");
+            Check("autostart: simple path",
+                Autostart.BuildCommand(@"C:\pcoffee\pcoffee.exe") == "\"C:\\pcoffee\\pcoffee.exe\" --tray");
         }
 
         private static TextBox TargetBox(TimePickerForm form)

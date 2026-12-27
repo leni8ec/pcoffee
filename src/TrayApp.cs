@@ -26,6 +26,7 @@ namespace Pcoffee
         private ToolStripMenuItem _menuDisplay;
         private ToolStripMenuItem _menuTheme;
         private ToolStripMenuItem _menuLang;
+        private ToolStripMenuItem _menuAutostart;
         private ToolStripMenuItem _resetAwake, _resetHold, _resetSleep;
         private ToolStripMenuItem _groupHold, _groupSleep, _groupAwake;
 
@@ -208,6 +209,15 @@ namespace Pcoffee
             {
                 ConfirmAndRun("restartItem", delegate { Process.Start("shutdown.exe", "/r /t 0"); });
             });
+            powerGroup.DropDownItems.Add(new ToolStripSeparator());
+            _menuAutostart = new ToolStripMenuItem(Loc.T("autostart"), null, OnAutostart);
+            _menuAutostart.CheckOnClick = true;
+            _menuAutostart.Checked = Autostart.IsEnabled();
+            powerGroup.DropDownItems.Add(_menuAutostart);
+            powerGroup.DropDownOpening += delegate
+            {
+                if (_menuAutostart != null) _menuAutostart.Checked = Autostart.IsEnabled();
+            };
             menu.Items.Add(powerGroup);
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
@@ -372,6 +382,20 @@ namespace Pcoffee
             Loc.Theme = Loc.Theme == "mono" ? "color" : "mono";
             Loc.Save();
             UpdateUI();
+        }
+
+        private void OnAutostart(object sender, EventArgs e)
+        {
+            try
+            {
+                if (_menuAutostart.Checked) Autostart.Enable();
+                else Autostart.Disable();
+            }
+            catch (Exception ex)
+            {
+                _menuAutostart.Checked = Autostart.IsEnabled();
+                MessageBox.Show(Loc.T("err", ex.Message), "pcoffee", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void OnLang(object sender, EventArgs e)

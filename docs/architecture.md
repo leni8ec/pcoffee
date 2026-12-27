@@ -19,6 +19,7 @@ Product intent: a small Windows tray utility and CLI that hold sleep, schedule s
 - **Time input**: share one interpretation of relative durations and clock times between CLI and tray; provide a picker for custom values.
 - **Wake timer**: schedule an operating-system wake event when permitted by elevation; keep tray state honest when the event cannot be removed.
 - **Preferences and localization**: persist language, icon theme, and remembered relative durations per user; load embedded language maps with English fallback.
+- **Autostart**: manage the current user's Windows `Run` registry entry for the tray executable, exposed through the tray menu and `pc tray autostart add|remove`.
 - **Icons**: render state indicators according to [icons.md](icons.md).
 
 ## Invariants
@@ -33,4 +34,4 @@ Product intent: a small Windows tray utility and CLI that hold sleep, schedule s
 
 - The tray accepts one command per connection with one reply; replies may contain multiple lines.
 - The endpoint is local and per-user, so separate accounts cannot interfere.
-- Supported commands cover status, hold, sleep, awake, display, theme, language, tray start/exit, purge, and other power actions; invalid input returns a localized error reply and a non-zero CLI exit code.
+- Supported commands cover status, hold, sleep, awake, display, theme, language, tray start/exit/autostart, purge, and other power actions; invalid input returns a localized error reply and a non-zero CLI exit code.

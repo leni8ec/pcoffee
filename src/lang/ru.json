@@ -23,7 +23,12 @@
   "displayOff": "Дисплей может выключиться",
   "displayOffNow": "Дисплей выключен (разбудить — мышью или клавишей).",
   "errDisplay": "использование: pc display hold|release|off",
-  "errTray": "использование: pc tray start|exit",
+  "errTray": "использование: pc tray start|exit|autostart",
+  "autostart": "Автозагрузка",
+  "autostartOn": "Автозагрузка включена.",
+  "autostartOff": "Автозагрузка отключена.",
+  "errAutostart": "использование: pc tray autostart add|remove",
+  "errAutostartKey": "Ключ реестра автозагрузки недоступен.",
   "groupPower": "Варианты питания",
   "hibernateItem": "Гибернация",
   "shutdownItem": "Завершение работы",
@@ -51,7 +56,7 @@
   "trayAlready": "Трей уже запущен.",
   "trayStarted": "Трей запущен.",
   "trayStartFailed": "Не удалось запустить трей.",
-  "purged": "Данные, таймеры и состояние трея pcoffee удалены.",
+  "purged": "Данные, таймеры, состояние трея и автозагрузка pcoffee удалены.",
   "errPurgeAdmin": "Не удалось удалить активный таймер пробуждения без прав администратора: запустите pc purge от администратора.",
   "magicSent": "Магический пакет отправлен: {0}",
   "magicFailed": "Не удалось отправить магический пакет: {0}",
@@ -84,5 +89,5 @@
   "durHour": "{0} ч",
   "durHM": "{0} ч {1} мин",
   "description": "Не даёт Windows уснуть, пока работают агенты. Пей кофе! ☕",
-  "help": "\n pcoffee ☕Не даёт Windows уснуть, пока работают агенты. Пей кофе! ☕\n\n  pc tray start | exit           запустить трей / закрыть трей\n  pc hold                        не спать до ручного сброса\n  pc release                     снять удержание и отменить таймеры\n  pc hold 90 | hold 22.50        не спать 90 мин / до 22:50\n  pc hold reset                  отменить таймер удержания\n  pc sleep 60 | sleep 22.50      усыпить через 60 мин / в 22:50\n  pc sleep now                   усыпить сразу\n  pc sleep reset                 отменить таймер сна\n  pc awake 60 | awake 22.50      разбудить ПК из сна (нужны права администратора)\n  pc awake reset                 удалить будильник пробуждения\n  pc status | st                 показать статус и активные таймеры\n  pc display hold | release      держать дисплей включённым / разрешить сон дисплея\n  pc display off                 выключить дисплей (разбудить мышью/клавишей)\n  pc theme color | mono          тема иконки\n  pc lang en | ru                язык\n  pc wake <MAC|IP> [--dry-run]   Wake-on-LAN (магический пакет)\n  pc sleep | hibernate           усыпить (S3) / гибернация\n  pc shutdown | restart          выключить / перезагрузить\n  pc purge                       остановить трей, удалить таймер пробуждения и данные pcoffee\n  pc help                        показать справку"
+  "help": "\n pcoffee ☕Не даёт Windows уснуть, пока работают агенты. Пей кофе! ☕\n\n  pc tray start | exit           запустить трей / закрыть трей\n  pc tray autostart add | remove добавить / убрать автозагрузку Windows\n  pc hold                        не спать до ручного сброса\n  pc release                     снять удержание и отменить таймеры\n  pc hold 90 | hold 22.50        не спать 90 мин / до 22:50\n  pc hold reset                  отменить таймер удержания\n  pc sleep 60 | sleep 22.50      усыпить через 60 мин / в 22:50\n  pc sleep now                   усыпить сразу\n  pc sleep reset                 отменить таймер сна\n  pc awake 60 | awake 22.50      разбудить ПК из сна (нужны права администратора)\n  pc awake reset                 удалить будильник пробуждения\n  pc status | st                 показать статус и активные таймеры\n  pc display hold | release      держать дисплей включённым / разрешить сон дисплея\n  pc display off                 выключить дисплей (разбудить мышью/клавишей)\n  pc theme color | mono          тема иконки\n  pc lang en | ru                язык\n  pc wake <MAC|IP> [--dry-run]   Wake-on-LAN (магический пакет)\n  pc sleep | hibernate           усыпить (S3) / гибернация\n  pc shutdown | restart          выключить / перезагрузить\n  pc purge                       остановить трей, удалить таймер пробуждения и данные pcoffee\n  pc help                        показать справку"
 }

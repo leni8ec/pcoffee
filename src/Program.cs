@@ -46,11 +46,7 @@ namespace Pcoffee
 
         private static string TrayProgram()
         {
-            string exe = Application.ExecutablePath;
-            string dir = Path.GetDirectoryName(exe);
-            if (string.IsNullOrEmpty(dir)) return exe;
-            string tray = Path.Combine(dir, "pcoffee.exe");
-            return File.Exists(tray) ? tray : exe;
+            return Autostart.TrayExecutable();
         }
 
         private static bool StartTray()
@@ -259,6 +255,7 @@ namespace Pcoffee
                 Environment.ExitCode = 1;
                 return;
             }
+            Autostart.Disable();
             try { Pipe.Send("tray:exit", 300); }
             catch (Exception) { }
             for (int i = 0; i < 20; i++)
@@ -366,6 +363,25 @@ namespace Pcoffee
                                     Console.Error.WriteLine(Loc.T("trayOff"));
                                     Environment.ExitCode = 1;
                                 }
+                                return;
+                            }
+                            if (sub == "autostart")
+                            {
+                                string action = args.Length >= 3 ? args[2].ToLowerInvariant() : "";
+                                if (action == "add")
+                                {
+                                    Autostart.Enable();
+                                    Console.WriteLine(Loc.T("autostartOn"));
+                                    return;
+                                }
+                                if (action == "remove")
+                                {
+                                    Autostart.Disable();
+                                    Console.WriteLine(Loc.T("autostartOff"));
+                                    return;
+                                }
+                                Console.Error.WriteLine(Loc.T("errAutostart"));
+                                Environment.ExitCode = 1;
                                 return;
                             }
                         }
