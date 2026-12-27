@@ -211,9 +211,15 @@ namespace Pcoffee
             powerGroup.DropDownItems.Add(_powerHibernate);
             powerGroup.DropDownItems.Add(_powerShutdown);
             powerGroup.DropDownItems.Add(_powerRestart);
+            powerGroup.DropDown.ItemClicked += delegate(object sender, ToolStripItemClickedEventArgs e)
+            {
+                ToolStripMenuItem item = e.ClickedItem as ToolStripMenuItem;
+                string id = item == null ? null : item.Tag as string;
+                if (id != null && _powerConfirm.Armed != id) _suppressPowerClose = true;
+            };
             powerGroup.DropDown.Opening += delegate { ResetPowerItems(); };
             powerGroup.DropDown.Closing += OnPowerMenuClosing;
-            powerGroup.DropDown.Closed += delegate { ResetPowerItems(); };
+            powerGroup.DropDown.Closed += delegate { PostToUi(ResetPowerItems); };
             menu.Items.Add(powerGroup);
             menu.Items.Add(Loc.T("exit"), null, delegate { _wantExit = true; });
         }
@@ -231,7 +237,6 @@ namespace Pcoffee
             {
                 if (!_powerConfirm.Click(labelKey))
                 {
-                    _suppressPowerClose = true;
                     UpdatePowerLabels();
                     return;
                 }
