@@ -31,31 +31,22 @@ namespace Pcoffee
             Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en";
             Theme = "color";
             Settings.Clear();
-            bool droppedLegacy = false;
             try
             {
-                if (File.Exists(SettingsFile()))
+                if (!File.Exists(SettingsFile())) return;
+                foreach (string line in File.ReadAllLines(SettingsFile(), Encoding.UTF8))
                 {
-                    foreach (string line in File.ReadAllLines(SettingsFile(), Encoding.UTF8))
-                    {
-                        int sep = line.IndexOf('=');
-                        if (sep <= 0) continue;
-                        string key = line.Substring(0, sep).Trim().ToLowerInvariant();
-                        string val = line.Substring(sep + 1).Trim();
-                        if (key.StartsWith("remember_", StringComparison.Ordinal))
-                        {
-                            droppedLegacy = true;
-                            continue;
-                        }
-                        Settings[key] = val;
-                        if (key == "lang" && HasLang(val.ToLowerInvariant())) Lang = val.ToLowerInvariant();
-                        if (key == "theme" && (val == "color" || val == "mono")) Theme = val;
-                    }
+                    int sep = line.IndexOf('=');
+                    if (sep <= 0) continue;
+                    string key = line.Substring(0, sep).Trim().ToLowerInvariant();
+                    string val = line.Substring(sep + 1).Trim();
+                    Settings[key] = val;
+                    if (key == "lang" && HasLang(val.ToLowerInvariant())) Lang = val.ToLowerInvariant();
+                    if (key == "theme" && (val == "color" || val == "mono")) Theme = val;
                 }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            if (droppedLegacy) Save();
         }
 
         public static int GetInt(string key, int fallback)

@@ -149,10 +149,12 @@ namespace Pcoffee.Tests
             Check("loc: ru menu labels translated",
                 Loc.T("groupHold") == "Не спать" && Loc.T("groupSleep") == "Усыпить" &&
                 Loc.T("groupAwake") == "Разбудить" && Loc.T("when") == "настроить...");
-            Check("loc: ru picker titles name the timer",
-                Loc.T("pickerTitleHold") == "Не спать · Настроить время" &&
-                Loc.T("pickerTitleSleep") == "Сон · Настроить время" &&
-                Loc.T("pickerTitleAwake") == "Пробуждение · Настроить время");
+            Check("loc: ru picker titles name the timer with cup mark",
+                Loc.T("pickerTitleHold") == " ☕ Не спать · Настроить время" &&
+                Loc.T("pickerTitleSleep") == " ☕ Сон · Настроить время" &&
+                Loc.T("pickerTitleAwake") == " ☕ Пробуждение · Настроить время");
+            Check("loc: help lists purge command",
+                Loc.T("help").Contains("pc purge") && Loc.T("purged").Length > 0);
             Check("loc: ru duration", Loc.T("durHM", 1, 30) == "1 ч 30 мин");
             Loc.Lang = "en";
             Check("loc: en ok", Loc.T("ok") == "OK");

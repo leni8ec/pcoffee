@@ -38,7 +38,7 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 ## Time picker interaction
 
 - Each timer group has one `set...` (`настроить...`) item that opens the same compact dialog; there are no separate dialogs or mode switches. The dialog always shows both representations of the same moment:
-  - the input field labeled `At` (`В`), normally showing the concrete target time in 24-hour `HH:mm`;
+  - the input field, normally showing the concrete target time in 24-hour `HH:mm`;
   - the day (`Today` / `Tomorrow`, `Сегодня` / `Завтра`) directly after the time field;
   - a caption under it with only the relative duration in hours and minutes (`in 1 h 30 min`);
   - a slider, `-10 min` / `+10 min` buttons, and `30 min` / `1 hour` / `2 hours` / `3 hours` / `5 hours` presets that adjust that duration; the time field updates to match.
@@ -53,15 +53,15 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 
 ## Persistence
 
-Language, icon theme, and remembered relative durations are stored per user in the application data directory. Remembering is automatic per timer, with no checkbox; legacy `remember_*` flags are dropped on startup. Missing or invalid stored values fall back to defaults (system language, color theme, default durations).
+Language, icon theme, and remembered relative durations are stored per user in the application data directory. Remembering is automatic per timer, with no checkbox. Missing or invalid stored values fall back to defaults (system language, color theme, default durations).
 
 ## System footprint
 
 Everything the utility can leave behind is named with `pcoffee` or lives under the `pcoffee` folder:
 
 - `%LOCALAPPDATA%\pcoffee\settings.txt` — user preferences and remembered durations.
-- Scheduled task `pcoffee-awake` — exists only while an awake timer is armed; remove with `pc awake reset` (elevated).
+- Scheduled task `pcoffee-awake` — exists only while an awake timer is armed; remove with `pc awake reset` or `pc purge` (elevated).
 - Control pipe `Local\Pcoffee_<SID>` — exists only while the tray is running.
 - Temporary `wake-task.xml` inside the `pcoffee` folder — removed after scheduling.
 
-To remove all traces: `pc exit`, `pc awake reset` (if a wake timer was armed), then delete `%LOCALAPPDATA%\pcoffee`.
+To remove all traces in one step, run `pc purge` (elevated if a wake timer was armed): it stops the tray, clears the `pcoffee-awake` task and deletes `%LOCALAPPDATA%\pcoffee`. It does not delete the executables themselves; use `scoop uninstall pcoffee` for a Scoop install or delete the unpacked folder.

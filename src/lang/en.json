@@ -7,9 +7,9 @@
   "reset": "Reset",
   "requireAdmin": "(require admin)",
   "when": "set...",
-  "pickerTitleHold": "Hold · Set time",
-  "pickerTitleSleep": "Sleep · Set time",
-  "pickerTitleAwake": "Awake · Set time",
+  "pickerTitleHold": " ☕ Hold · Set time",
+  "pickerTitleSleep": " ☕ Sleep · Set time",
+  "pickerTitleAwake": " ☕ Awake · Set time",
   "for": "for {0}",
   "afterLabel": "after {0}",
   "m30": "30 min",
@@ -42,6 +42,8 @@
   "trayAlready": "Tray is already running.",
   "trayStarted": "Tray started.",
   "trayStartFailed": "Failed to start tray.",
+  "purged": "pcoffee settings, timers and tray state removed.",
+  "errPurgeAdmin": "Cannot remove an armed wake timer without administrator rights: run pc purge as admin.",
   "magicSent": "Magic packet sent: {0}",
   "magicFailed": "Failed to send magic packet: {0}",
   "wakeDryRun": "dry-run: {0} -> {1}, {2} bytes",
@@ -73,5 +75,5 @@
   "durHour": "{0} h",
   "durHM": "{0} h {1} min",
   "description": "Keeps device awake while your AI agents work. Drink coffee! ☕",
-  "help": "\n pcoffee ☕Keeps device awake while your AI agents work. Drink coffee! ☕\n\n  pc hold                        keep awake until released\n  pc release                     release and cancel all timers\n  pc hold 90 | hold 22.50        hold for 90 min / until 22:50\n  pc hold reset                  cancel hold timer\n  pc sleep 60 | sleep 22.50      sleep after 60 min / at 22:50\n  pc sleep now                   suspend immediately\n  pc sleep reset                 cancel sleep timer\n  pc awake 60 | awake 22.50      wake PC from sleep (requires admin)\n  pc awake reset                 remove Windows wake timer\n  pc st                          multiline status\n  pc display on | off            keep display on\n  pc theme color | mono          tray icon theme\n  pc lang en | ru                language\n  pc wake <MAC|IP> [--dry-run]   Wake-on-LAN magic packet\n  pc hibernate                   hibernate\n  pc shutdown                    power off\n  pc restart                     restart\n  pc install                     start tray icon\n  pc exit                        close tray\n  pc help                        show this help"
+  "help": "\n pcoffee ☕Keeps device awake while your AI agents work. Drink coffee! ☕\n\n  pc hold                        keep awake until released\n  pc release                     release and cancel all timers\n  pc hold 90 | hold 22.50        hold for 90 min / until 22:50\n  pc hold reset                  cancel hold timer\n  pc sleep 60 | sleep 22.50      sleep after 60 min / at 22:50\n  pc sleep now                   suspend immediately\n  pc sleep reset                 cancel sleep timer\n  pc awake 60 | awake 22.50      wake PC from sleep (requires admin)\n  pc awake reset                 remove Windows wake timer\n  pc st                          multiline status\n  pc display on | off            keep display on\n  pc theme color | mono          tray icon theme\n  pc lang en | ru                language\n  pc wake <MAC|IP> [--dry-run]   Wake-on-LAN magic packet\n  pc hibernate                   hibernate\n  pc shutdown                    power off\n  pc restart                     restart\n  pc install                     start tray icon\n  pc purge                       remove pcoffee settings, timers and tray state\n  pc exit                        close tray\n  pc help                        show this help"
 }

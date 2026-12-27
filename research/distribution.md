@@ -1,0 +1,89 @@
+# Release and distribution pipeline
+
+This note records the release steps and the submission pipelines for Scoop and WinGet. Verified against official documentation on 2026-12-27.
+
+## Release checklist (current: 0.1.0)
+
+1. Bump the version in `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, `winget/manifests/l/leni8ec/pcoffee/<version>/leni8ec.pcoffee.installer.yaml` and `README` if it is mentioned.
+2. Close the running tray (`pc exit`) and build the release archive:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1
+   ```
+   This produces `dist\pcoffee.zip` containing `pcoffee.exe`, `pc.exe`, and `LICENSE`, and prints its SHA256. Do not rebuild it after taking the hash: the uploaded asset must be byte-identical.
+3. Put the SHA256 into `bucket/pcoffee.json` (`architecture.64bit.hash`) and the WinGet installer manifest (`InstallerSha256`). Validate WinGet locally:
+   ```powershell
+   winget validate --manifest winget\manifests\l\leni8ec\pcoffee\0.1.0
+   ```
+4. Commit and tag `v0.1.0` after publishing the repository. Create a GitHub Release with asset `pcoffee.zip`; the manifests expect:
+   `https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip`
+   Verify with `gh release view v0.1.0` and confirm the uploaded asset hash equals `dist\pcoffee.zip`.
+
+## Supply-chain trust and release provenance
+
+- GitHub Releases store assets uploaded by a maintainer; GitHub does not rebuild source. Clean source plus a different binary in the release archive is therefore technically possible.
+- The SHA256 in `bucket/pcoffee.json` and the WinGet installer manifest pins the exact archive (integrity) but does not prove it was built from the tagged source. WinGet validation runs security/PUA scans, not a reproducible build.
+- Current 0.1.0 flow is a local build (`scripts\package.ps1`) plus manual upload; trust is anchored in the maintainer account (2FA, write access).
+- Planned hardening (see [PLANS.md](../PLANS.md)): a tag-triggered GitHub Actions workflow that checks out the tag, builds and tests, packages the zip, publishes it to the GitHub Release, and emits SLSA build provenance with `actions/attest-build-provenance` (`contents: write`, `id-token: write`, `attestations: write`), verifiable with `gh attestation verify pcoffee.zip --repo leni8ec/pcoffee`. Complement with protected/signed tags and, later, Authenticode signing of the executables.
+
+## GitHub Actions, builds and releases
+
+- `.github/workflows/tests.yml` runs `scripts\build.ps1` and `tests\run-tests.ps1` on `windows-latest` for pushes to `main`, every pull request, and manual dispatches. The job is named `build-and-test`.
+- Release builds are local: `scripts\build.ps1` builds into ignored `bin\`, `scripts\package.ps1` writes ignored `dist\pcoffee.zip`, and that exact archive is uploaded as a GitHub Release asset. Binaries are not committed; source and manifests are.
+- GitHub-hosted Actions runners check the source on push/PR but do not publish artifacts in this workflow. For public repositories standard GitHub-hosted runners and release assets are free within GitHub's fair-use limits; private repositories consume included Actions minutes/storage.
+- Decision: do not enable PR-gating branch protection on `main`. Solo development pushes `main` directly as rolling latest; stable releases are immutable tags (`v0.1.0`) with the tested `pcoffee.zip` asset. CI runs on every push and PR and reports status, but does not block direct pushes. If external contributors make PR gating desirable later, enable "Require a pull request before merging" plus required status check `build-and-test`; note that this rejects direct `git push origin main`.
+
+## Scoop
+
+### Custom bucket (this repository)
+
+The repository root is a Scoop bucket: `bucket/pcoffee.json`. Once the GitHub Release exists:
+
+```powershell
+scoop bucket add pcoffee https://github.com/leni8ec/pcoffee
+scoop install pcoffee
+```
+
+Test `pcoffee` (tray shortcut) and `pc st` (CLI), then `scoop uninstall pcoffee` and `scoop bucket rm pcoffee` if needed. `checkver` (`github`) and `autoupdate` keep the manifest updatable from GitHub releases.
+
+### Scoop Extras submission
+
+Source: [Scoop contribution guidelines](https://github.com/ScoopInstaller/.github/blob/main/.github/CONTRIBUTING.md) and [Extras README](https://github.com/ScoopInstaller/Extras).
+
+1. Open an issue in `ScoopInstaller/Extras` proposing the new package with details; maintainers explicitly do not welcome random PRs without an accepted issue. Wait for approval.
+2. Fork `ScoopInstaller/Extras`, create a branch from `master`, and add `bucket/pcoffee.json` (same manifest as in this repository's `bucket/`).
+3. Manifest requirements already matched: field order (`version`, `description`, `homepage`, `license`, `architecture`, `bin`, `shortcuts`, `checkver`, `autoupdate`), 4-space indentation, SPDX `MIT`, explicit `architecture`, portable binaries, working `checkver`/`autoupdate`. Release asset must contain both executables and the hash must match the published zip.
+4. Test install, shortcuts, CLI, uninstall, persistence; keep the PR to one manifest only.
+5. PR title: `pcoffee: Add version 0.1.0`; add a `/verify` comment to trigger the automatic manifest verifier. Fix any verifier findings and address review.
+6. Future releases are picked up by Excavator through `autoupdate`; version-bump-only PRs are not accepted.
+
+## WinGet
+
+Status: manifests are prepared and locally validated, but not yet submitted or accepted in `microsoft/winget-pkgs`. `winget install leni8ec.pcoffee` does not work yet, so the README intentionally omits WinGet installation until acceptance (tracked in [PLANS.md](../PLANS.md)).
+
+Prepared manifests: `winget/manifests/l/leni8ec/pcoffee/0.1.0/` (`version`, `locale.en-US`, `installer`), using manifest schema `1.28.0` and package identifier `leni8ec.pcoffee`. The installer is a zip with nested portable executables (`pcoffee.exe` and `pc.exe`, command aliases `pcoffee` and `pc`).
+
+### Local validation and testing
+
+```powershell
+winget validate --manifest winget\manifests\l\leni8ec\pcoffee\0.1.0
+```
+
+Local installation test requires elevation to enable local manifests:
+
+```powershell
+winget settings --enable LocalManifestFiles
+winget install --manifest winget\manifests\l\leni8ec\pcoffee\0.1.0
+```
+
+For an isolated test use Windows Sandbox with `Tools\SandboxTest.ps1` from `microsoft/winget-pkgs`, or a disposable VM. Do not run power-state tests against the working host.
+
+### Submission to microsoft/winget-pkgs
+
+Sources: [winget-pkgs README](https://github.com/microsoft/winget-pkgs), [Authoring manifests](https://github.com/microsoft/winget-pkgs/blob/master/doc/Authoring.md), [First-time contributor checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md), [Policies](https://github.com/microsoft/winget-pkgs/blob/master/doc/Policies.md).
+
+1. Publish the GitHub Release with `pcoffee.zip` and make sure the hash in the installer manifest matches it. After acceptance, restore the `Install with winget` section in both READMEs and mark the item done in [PLANS.md](../PLANS.md).
+2. Fork `microsoft/winget-pkgs`, create a branch, and copy the directory tree `winget/manifests/l/leni8ec/pcoffee/0.1.0/` into the fork at the identical path `manifests/l/leni8ec/pcoffee/0.1.0/`. Directory segments match the PackageIdentifier case-sensitively.
+3. Keep the PR to manifest files only, one package version per PR. Routine manifest submissions do not need a separate issue first.
+4. Open the PR with a descriptive title (for example `Add leni8ec.pcoffee version 0.1.0`). The WinGet Validation Pipeline runs automatically on the PR; complete the Microsoft CLA bot request once if prompted.
+5. Future versions can be updated manually with a new version directory or with `wingetcreate update leni8ec.pcoffee --version <version> --urls <zip-url>` (from `winget install wingetcreate`), then validated and submitted as a PR.
+6. Installer policy: archive installers are allowed when the nested installer is a supported type; portable executables are supported in `zip` archives. Scripts (`.bat`/`.ps1`) are not valid installers.

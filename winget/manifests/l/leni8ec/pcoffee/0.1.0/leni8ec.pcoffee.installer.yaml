@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: leni8ec.pcoffee
+PackageVersion: 0.1.0
+Installers:
+- Architecture: x64
+  InstallerType: zip
+  NestedInstallerType: portable
+  NestedInstallerFiles:
+  - RelativeFilePath: pcoffee.exe
+    PortableCommandAlias: pcoffee
+  - RelativeFilePath: pc.exe
+    PortableCommandAlias: pc
+  InstallerUrl: https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip
+  InstallerSha256: DC96961680E279A5466F8F85B4A2C56757A3877B3CEF425BD8E410B8EB27E7DE
+ManifestType: installer
+ManifestVersion: 1.28.0

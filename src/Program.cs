@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("pcoffee ☕Keeps device awake while your AI agents work. Drink coffee! ☕")]
 [assembly: AssemblyProduct("pcoffee")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aleksandr Ladenko (leni8ec)")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("0.1.0.0")]
 
 namespace Pcoffee
 {
@@ -240,6 +240,45 @@ namespace Pcoffee
             return result.Distinct();
         }
 
+        private static void Purge()
+        {
+            if (!WakeTimer.Clear())
+            {
+                Console.Error.WriteLine(Loc.T("errPurgeAdmin"));
+                Environment.ExitCode = 1;
+                return;
+            }
+            try { Pipe.Send("exit", 300); }
+            catch (Exception) { }
+            for (int i = 0; i < 20; i++)
+            {
+                try
+                {
+                    Pipe.Send("status", 100);
+                    Thread.Sleep(100);
+                }
+                catch (Exception) { break; }
+            }
+            try
+            {
+                string dir = Loc.ConfigDir();
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine(Loc.T("err", ex.Message));
+                Environment.ExitCode = 1;
+                return;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Console.Error.WriteLine(Loc.T("err", ex.Message));
+                Environment.ExitCode = 1;
+                return;
+            }
+            Console.WriteLine(Loc.T("purged"));
+        }
+
         private const uint AttachParentProcess = 0xFFFFFFFF;
 
         private static void AttachParentConsole()
@@ -300,6 +339,9 @@ namespace Pcoffee
                             return;
                         }
                         Console.WriteLine(Loc.T("trayStarted"));
+                        return;
+                    case "purge":
+                        Purge();
                         return;
                     case "wake":
                         if (args.Length < 2) { Console.WriteLine(Loc.T("help")); return; }

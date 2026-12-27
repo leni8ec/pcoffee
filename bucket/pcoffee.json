@@ -1,12 +1,12 @@
 {
-    "version": "1.3.0",
+    "version": "0.1.0",
     "description": "A coffee cup in the tray that keeps Windows awake while your AI agents work.",
     "homepage": "https://github.com/leni8ec/pcoffee",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/leni8ec/pcoffee/releases/download/v1.3.0/pcoffee.zip",
-            "hash": "REPLACE_WITH_SHA256"
+            "url": "https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip",
+            "hash": "DC96961680E279A5466F8F85B4A2C56757A3877B3CEF425BD8E410B8EB27E7DE"
         }
     },
     "bin": [
