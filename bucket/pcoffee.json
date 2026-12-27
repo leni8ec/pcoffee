@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/leni8ec/pcoffee/releases/download/v0.1.0/pcoffee.zip",
-            "hash": "4DAC85FD75D3038979BC0F0CA32C15DE8A5B1AA2075E6838B523D46E0688CC22"
+            "hash": "A784ABE103E12BA630DBE9D3FF57CFCC3D47BA8B9FCA9DAFF0984DD782F02C77"
         }
     },
     "bin": [

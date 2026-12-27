@@ -16,7 +16,7 @@ A lightweight **Caffeine alternative** and **PowerToys Awake alternative** for W
 
 | Tool | Tray one-click | CLI control of running instance | SSH | Hold timer | Sleep timer | Wake timer | Wake-on-LAN | Display hold | Display off | Portable / admin | License |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **pcoffee** | yes | yes — `pc hold/sleep/awake/release/display/theme/lang/wake/tray/status` | yes | yes | yes | yes (admin) | yes | yes (`pc display hold/release`) | yes (`pc display off`) | portable; admin only for `awake` | MIT |
+| **pcoffee** | yes | yes | yes | yes | yes | yes (admin) | yes | yes | yes | portable; admin only for wake timer | MIT |
 | PowerToys Awake | partial (mode menu) | partial (`--use-pt-config` + JSON) | partial (edit JSON) | yes | — | — | — | yes (`awake_keep_display_on`) | — | needs PowerToys install | MIT |
 | Caffeine (Zhorn) | yes | not confirmed (closed source) | not confirmed | yes | — | — | — | unverified | — | single tray exe | proprietary |
 | Caffeine-for-Windows | yes | — (no IPC; startup flags `-on`, `-off`, `-minutes`) | — | yes (`-minutes`) | — | — | — | yes | — | portable single exe | MIT |
@@ -48,8 +48,8 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 **CLI and network**
 - CLI controls the running tray directly, without restarting it or killing processes.
 - Short time syntax: `60` means "in 60 minutes"; `.`, `,`, `-`, or `:` means a clock time (`22.50`, `22,50`, `22-50`, `22:50`).
-- Current status and active timers via `pc status` (`pc st`).
-- Wake-on-LAN by MAC or local IP on the same network.
+- Current status and active timers via `pc status`.
+- Wake-on-LAN (magic packet) by MAC or local IP on the same network.
 - Turn off the display (`pc display off`); power actions (sleep now, hibernate, shut down, restart) are available from the tray menu and CLI.
 
 ## Quick start
@@ -93,7 +93,7 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc display off` | turn off the display now (move mouse or press a key to wake) |
 | `pc theme color\|mono` | switch icon theme |
 | `pc lang en\|ru` | switch language |
-| `pc wake <MAC\|IP> [--dry-run]` | wake another PC over LAN |
+| `pc wake <MAC\|IP> [--dry-run]` | Wake-on-LAN (magic packet) |
 | `pc sleep` / `pc hibernate` | suspend (S3) / hibernate |
 | `pc shutdown` / `pc restart` | power off / restart |
 | `pc purge` | stop tray, remove wake timer and delete pcoffee data |
