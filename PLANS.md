@@ -15,7 +15,7 @@ Release checklists, the recurring release procedure, and a register of deferred 
 ### D2 — WinGet package acceptance and follow-up
 
 - **State:** waiting on external review (checked 2026-12-29); cannot be completed locally.
-- **Submitted:** PR https://github.com/microsoft/winget-pkgs/pull/518743 (package `leni8ec.pcoffee` 0.1.0); CLA signed; validation checks 01–10 pass; awaiting review and acceptance.
+- **Submitted:** PR https://github.com/microsoft/winget-pkgs/pull/518743 (package `leni8ec.pcoffee` 0.1.0); CLA signed; validation checks 01–10 pass; awaiting review and acceptance. The `0.2.0` manifests are prepared under `winget/manifests/l/leni8ec/pcoffee/0.2.0/` but are not submitted separately while the 0.1.0 PR is pending.
 - **Constraint:** until accepted, `winget install leni8ec.pcoffee` does not work; keep the `Install with winget` sections out of `README.md`/`README.ru.md` and do not add WinGet submission to `.github/workflows/release.yml`.
 - **Unblocks when:** the PR is merged into `microsoft/winget-pkgs`.
 - **Resume:**
@@ -36,6 +36,13 @@ Release checklists, the recurring release procedure, and a register of deferred 
 - The release workflow builds, tests, packages, attests, and publishes `pcoffee.zip`; generates changelog notes from `feat`/`fix`/`perf` commits (features first, then fixes, then performance; newest first; closing `#123` references appended); and updates the Scoop and WinGet manifest hashes on `main`.
 - WinGet does not auto-update from GitHub Releases: every release after D2 acceptance must also submit the updated manifest to `microsoft/winget-pkgs` through the updated release pipeline or a manual `wingetcreate` PR.
 - After D3 acceptance, Excavator updates Scoop Extras automatically.
+
+## Release 0.2.0 (published)
+
+- [x] Version 0.2.0 in sources, manifest, Scoop and WinGet manifests.
+- [x] Push `v0.2.0`; release workflow published `pcoffee.zip`, verified tests and metadata, generated changelog notes, attested provenance, and recorded the archive hash in Scoop and WinGet manifests on `main`.
+- [x] Verify the GitHub Release asset, provenance (`gh attestation verify`), and manifest-hash commit.
+- [x] `winget validate` on `winget/manifests/l/leni8ec/pcoffee/0.2.0`.
 
 ## Release 0.1.0 (published)
 
