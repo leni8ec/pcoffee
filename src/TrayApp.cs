@@ -206,6 +206,7 @@ namespace Pcoffee
             var leasesGroup = new ToolStripMenuItem(Loc.T("groupLeases"));
             _groupLeases = leasesGroup;
             leasesGroup.DropDown.Opening += delegate { PopulateLeasesMenu(leasesGroup); };
+            PopulateLeasesMenu(leasesGroup);
             menu.Items.Add(leasesGroup);
 
             menu.Items.Add(new ToolStripSeparator());

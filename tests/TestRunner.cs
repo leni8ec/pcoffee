@@ -35,6 +35,7 @@ namespace Pcoffee.Tests
             RunLeaseTests();
             RunLeaseSleepRuleTests();
             RunWatchedProgramTests();
+            RunLeasesMenuTests();
             RunLocalizationTests();
             RunAutostartTests();
             RunPowerConfirmTests();
@@ -146,6 +147,43 @@ namespace Pcoffee.Tests
                 !TimerRules.KeepHoldAfterWake(empty, t10));
         }
 
+        private static void RunLeasesMenuTests()
+        {
+            Loc.Lang = "en";
+            var context = (TrayContext)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(
+                typeof(TrayContext));
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(TrayContext).GetField("_isAdmin", flags).SetValue(context, false);
+            typeof(TrayContext).GetField("_leases", flags).SetValue(context, new LeaseRegistry());
+            typeof(TrayContext).GetField("_watchedPaths", flags).SetValue(context, new List<string>());
+
+            var menu = new ContextMenuStrip();
+            try
+            {
+                typeof(TrayContext).GetMethod("BuildMenu", flags).Invoke(context, new object[] { menu });
+                var leasesGroup = (ToolStripMenuItem)typeof(TrayContext)
+                    .GetField("_groupLeases", flags).GetValue(context);
+                Check("leases menu: submenu is populated and can open",
+                    leasesGroup != null && leasesGroup.HasDropDown && leasesGroup.DropDownItems.Count > 0);
+                bool hasWatched = false;
+                bool hasMode = false;
+                if (leasesGroup != null)
+                {
+                    foreach (ToolStripItem item in leasesGroup.DropDownItems)
+                    {
+                        if (item.Text == Loc.T("watchedPrograms")) hasWatched = true;
+                        if (item.Text == Loc.T("sleepAfterWork", Loc.T("leaseModeRestart"))) hasMode = true;
+                    }
+                }
+                Check("leases menu: includes watched programs and sleep-after-work mode",
+                    hasWatched && hasMode);
+            }
+            finally
+            {
+                menu.Dispose();
+            }
+        }
+
         private static void RunLocalizationTests()
         {
             Loc.Lang = "ru";
@@ -155,6 +193,13 @@ namespace Pcoffee.Tests
                 Loc.T("help").Contains("pc lease status") &&
                 Loc.T("help").Contains("pc lease run -- <command>") &&
                 Loc.T("help").Contains("pc lease mode restart | grace"));
+            string leaseHelp = Loc.T("help");
+            Check("loc: help separates lease commands into their own block",
+                leaseHelp.Contains("\n\n  pc lease hold <id> [ttl]") &&
+                leaseHelp.Contains("pc lease mode restart | grace") &&
+                leaseHelp.Contains("\n\n  pc status | st") &&
+                leaseHelp.IndexOf("pc lease mode restart | grace", StringComparison.Ordinal) <
+                leaseHelp.IndexOf("\n\n  pc status | st", StringComparison.Ordinal));
             Check("loc: ru ok", Loc.T("ok") == "ОК");
             Check("loc: ru day and duration",
                 Loc.T("today") == "Сегодня" && Loc.T("previewIn", Loc.T("durHM", 1, 30)) == "через 1 ч 30 мин");

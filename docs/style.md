@@ -8,7 +8,7 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 
 ## CLI presentation
 
-- Help opens with the project caption from the language resources, then a single flat command list: one command per line, no section headers, no compound command lines, descriptions aligned in one column. Help descriptions state the user-visible result, not output format or implementation details. Alternative tokens use `|` (`pc status | st`, `pc display hold | release`); `/` separates meanings in descriptions. The canonical command comes before its alias, and command naming follows the rule in [AGENTS.md](../AGENTS.md).
+- Help opens with the project caption from the language resources, then flat command blocks separated by a blank line: one command per line, no section headers, no compound command lines, descriptions aligned in one column. Lease commands form their own block. Help descriptions state the user-visible result, not output format or implementation details. Alternative tokens use `|` (`pc status | st`, `pc display hold | release`); `/` separates meanings in descriptions. The canonical command comes before its alias, and command naming follows the rule in [AGENTS.md](../AGENTS.md).
 - Status is terse and parses cleanly in a terminal: an OFF state is one line; an ON state has an `ON` header, a blank line, then one aligned line per active timer and lease (`lease <id>` with an expiry time when the lease has a TTL). Times align in their own column.
 - Tooltips repeat the state compactly and fit the Windows tray tooltip length limit.
 
