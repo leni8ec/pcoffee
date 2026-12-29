@@ -438,6 +438,9 @@ namespace Pcoffee
                     case "awake":
                         Awake(args);
                         return;
+                    case "lease":
+                        LeaseCli.Run(args);
+                        return;
                 }
 
                 string request = cmd;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
@@ -31,6 +32,9 @@ namespace Pcoffee.Tests
         {
             RunTimeSpecTests();
             RunTimerRuleTests();
+            RunLeaseTests();
+            RunLeaseSleepRuleTests();
+            RunWatchedProgramTests();
             RunLocalizationTests();
             RunAutostartTests();
             RunPowerConfirmTests();
@@ -145,6 +149,12 @@ namespace Pcoffee.Tests
         private static void RunLocalizationTests()
         {
             Loc.Lang = "ru";
+            Check("loc: help lists lease commands",
+                Loc.T("help").Contains("pc lease hold <id> [ttl]") &&
+                Loc.T("help").Contains("pc lease release <id>") &&
+                Loc.T("help").Contains("pc lease status") &&
+                Loc.T("help").Contains("pc lease run -- <command>") &&
+                Loc.T("help").Contains("pc lease mode restart | grace"));
             Check("loc: ru ok", Loc.T("ok") == "ОК");
             Check("loc: ru day and duration",
                 Loc.T("today") == "Сегодня" && Loc.T("previewIn", Loc.T("durHM", 1, 30)) == "через 1 ч 30 мин");
@@ -183,6 +193,159 @@ namespace Pcoffee.Tests
             Loc.Lang = "ru";
             Check("loc: missing key falls back to en", Loc.T("missingKey") == "missingKey");
             Loc.Lang = "en";
+        }
+
+        private static void RunLeaseTests()
+        {
+            Loc.Lang = "en";
+            DateTime now = new DateTime(2026, 12, 29, 10, 0, 0);
+            var leases = new LeaseRegistry();
+
+            LeaseReply hold = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"opencode\",\"ttl\":300,\"reason\":\"agent run\"}", now, false);
+            Check("lease protocol: hold registers lease",
+                hold.Changed && hold.Reply.Contains("\"ok\":true") && leases.Contains("opencode"));
+            Check("lease protocol: hold reply has ttl and remaining",
+                hold.Reply.Contains("\"ttl\":300") && hold.Reply.Contains("\"expiresIn\":300"));
+            Check("lease: ttl expiry boundary",
+                leases.AnyActive(now.AddSeconds(299)) && !leases.AnyActive(now.AddSeconds(300)));
+
+            DateTime refreshAt = now.AddSeconds(10);
+            LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"opencode\",\"ttl\":60}", refreshAt, false);
+            var active = leases.Active(refreshAt);
+            Check("lease: repeated hold refreshes ttl and keeps reason",
+                active.Count == 1 && active[0].RemainingSeconds(refreshAt) == 60 &&
+                active[0].Reason == "agent run");
+
+            LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"idea:proj\"}", refreshAt, false);
+            LeaseReply other = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"idea:proj\"}", refreshAt.AddDays(30), false);
+            Check("lease: hold without ttl is indefinite",
+                other.Changed && leases.AnyActive(refreshAt.AddDays(30)));
+
+            LeaseReply release = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"release\",\"id\":\"opencode\"}", refreshAt, false);
+            Check("lease protocol: release removes only the named lease",
+                release.Changed && release.Reply.Contains("\"released\":true") &&
+                !leases.Contains("opencode") && leases.Contains("idea:proj"));
+            LeaseReply absent = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"release\",\"id\":\"opencode\"}", refreshAt, false);
+            Check("lease protocol: releasing absent lease is idempotent",
+                !absent.Changed && absent.Reply.Contains("\"ok\":true") &&
+                absent.Reply.Contains("\"released\":false"));
+
+            LeaseReply status = LeaseProtocol.Process(leases, "{\"v\":1,\"cmd\":\"status\"}", refreshAt, true);
+            Check("lease protocol: status reports manual, combined and leases",
+                status.Reply.Contains("\"manual\":true") && status.Reply.Contains("\"combined\":true") &&
+                status.Reply.Contains("\"id\":\"idea:proj\"") && status.Reply.Contains("\"source\":\"explicit\""));
+            var emptyLeases = new LeaseRegistry();
+            LeaseReply statusOff = LeaseProtocol.Process(emptyLeases, "{\"v\":1,\"cmd\":\"status\"}", refreshAt, false);
+            Check("lease protocol: status can be off",
+                statusOff.Reply.Contains("\"manual\":false") && statusOff.Reply.Contains("\"combined\":false") &&
+                statusOff.Reply.Contains("\"leases\":[]"));
+
+            leases.Hold("watch:C:\\App\\Tool.exe", 0, "Tool.exe", refreshAt, LeaseKind.Watched);
+            LeaseReply watchedStatus = LeaseProtocol.Process(leases, "{\"v\":1,\"cmd\":\"status\"}", refreshAt, false);
+            Check("lease protocol: status labels watched source",
+                watchedStatus.Reply.Contains("\"source\":\"watched\""));
+
+            LeaseReply badJson = LeaseProtocol.Process(leases, "not json", now, false);
+            Check("lease protocol: rejects malformed json",
+                badJson.Reply.Contains("\"ok\":false") && badJson.Reply.Contains(Loc.T("errLeaseJson")));
+            LeaseReply badVersion = LeaseProtocol.Process(leases, "{\"v\":2,\"cmd\":\"status\"}", now, false);
+            Check("lease protocol: rejects unsupported version",
+                badVersion.Reply.Contains(Loc.T("errLeaseVersion")));
+            LeaseReply noId = LeaseProtocol.Process(leases, "{\"v\":1,\"cmd\":\"hold\"}", now, false);
+            Check("lease protocol: requires lease id", noId.Reply.Contains(Loc.T("errLeaseId")));
+            LeaseReply negativeTtl = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"x\",\"ttl\":-1}", now, false);
+            LeaseReply fractionalTtl = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"x\",\"ttl\":1.5}", now, false);
+            LeaseReply hugeTtl = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"hold\",\"id\":\"x\",\"ttl\":31536001}", now, false);
+            Check("lease protocol: rejects invalid ttl",
+                negativeTtl.Reply.Contains(Loc.T("errLeaseTtl")) &&
+                fractionalTtl.Reply.Contains(Loc.T("errLeaseTtl")) &&
+                hugeTtl.Reply.Contains(Loc.T("errLeaseTtl")));
+            LeaseReply unknown = LeaseProtocol.Process(leases,
+                "{\"v\":1,\"cmd\":\"nope\",\"id\":\"x\"}", now, false);
+            Check("lease protocol: rejects unknown command", unknown.Reply.Contains(Loc.T("errLeaseCmd", "nope")));
+
+            Check("json: quote escapes control characters",
+                Json.Quote("a\"b\\c\n") == "\"a\\\"b\\\\c\\n\"");
+            Dictionary<string, object> parsed = Json.ParseFlatObject(
+                "{\"s\":\"a\\\"b\\\\c\\n\",\"n\":300,\"b\":true,\"z\":null}");
+            Check("json: parses flat object values",
+                (string)parsed["s"] == "a\"b\\c\n" && Convert.ToInt32(parsed["n"]) == 300 &&
+                (bool)parsed["b"] && parsed["z"] == null && LeaseProtocol.LooksLikeJson("  {\"v\":1}"));
+
+            var releaseLeases = new LeaseRegistry();
+            releaseLeases.Hold("a", 0, "", now, LeaseKind.Explicit);
+            releaseLeases.Hold("b", 0, "", now, LeaseKind.Explicit);
+            Check("lease registry: release all clears every lease",
+                releaseLeases.ReleaseAll() == 2 && !releaseLeases.AnyActive(now) &&
+                releaseLeases.ReleaseAll() == 0);
+        }
+
+        private static void RunLeaseSleepRuleTests()
+        {
+            DateTime sleepAt = new DateTime(2026, 12, 29, 10, 30, 0);
+            DateTime endAt = new DateTime(2026, 12, 29, 11, 0, 0);
+            TimeSpan duration = TimeSpan.FromMinutes(30);
+
+            Check("sleep rules: deferred while lease active at due time",
+                LeaseSleepRules.IsDeferred(sleepAt, true, endAt) &&
+                !LeaseSleepRules.IsDeferred(sleepAt, false, endAt) &&
+                !LeaseSleepRules.IsDeferred(sleepAt, true, new DateTime(2026, 12, 29, 10, 29, 59)));
+            Check("sleep rules: restart after work uses full configured duration",
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Restart, endAt) ==
+                endAt.Add(duration));
+            Check("sleep rules: grace after work sleeps after short grace",
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Grace, endAt) ==
+                endAt.AddSeconds(LeaseSleepRules.GraceSeconds));
+            Check("sleep rules: future timer is unchanged when leases end",
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Restart,
+                    new DateTime(2026, 12, 29, 10, 0, 0)) == sleepAt &&
+                LeaseSleepRules.AdjustAfterLeasesEnd(DateTime.MinValue, duration, LeaseSleepMode.Restart,
+                    endAt) == DateTime.MinValue);
+            Check("sleep rules: missing duration falls back to one minute",
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, TimeSpan.Zero, LeaseSleepMode.Restart, endAt) ==
+                endAt.AddMinutes(1));
+            Check("sleep rules: mode parsing defaults to restart",
+                LeaseSleepRules.ParseMode(null) == LeaseSleepMode.Restart &&
+                LeaseSleepRules.ParseMode("restart") == LeaseSleepMode.Restart &&
+                LeaseSleepRules.ParseMode("GRACE") == LeaseSleepMode.Grace);
+        }
+
+        private static void RunWatchedProgramTests()
+        {
+            string path = @"C:\Temp\Tools\Worker.exe";
+            string normalized = WatchedPrograms.NormalizePath("  \"" + path + "\"  ");
+            Check("watched: normalizes quoted path", normalized == path);
+            Check("watched: lease id uses watch prefix",
+                WatchedPrograms.LeaseId(path) == "watch:" + path);
+
+            var paths = new System.Collections.Generic.List<string>();
+            paths = WatchedPrograms.AddPath(paths, path);
+            paths = WatchedPrograms.AddPath(paths, path.ToUpperInvariant());
+            Check("watched: adding same path twice deduplicates", paths.Count == 1);
+            paths = WatchedPrograms.RemovePath(paths, path.ToLowerInvariant());
+            Check("watched: removes path case-insensitively", paths.Count == 0);
+
+            var savedWatched = Loc.GetWatchedPaths();
+            Loc.SetWatchedPaths(new[] { path });
+            var loadedWatched = Loc.GetWatchedPaths();
+            Check("watched: settings store round-trips paths",
+                loadedWatched.Count == 1 && loadedWatched[0] == path);
+            Loc.SetWatchedPaths(savedWatched);
+
+            string self = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+            var statuses = WatchedPrograms.Check(new[] { self, @"C:\pcoffee-does-not-exist\Nope.exe" });
+            Check("watched: detects running process by full path",
+                statuses.Count == 2 && statuses[0].Running && statuses[0].Pids.Length > 0 &&
+                !statuses[1].Running);
         }
 
         private static void RunAutostartTests()

@@ -15,6 +15,7 @@ namespace Pcoffee
 
         public static string Lang = "en";
         public static string Theme = "color";
+        public static string LeaseSleepMode = "restart";
 
         public static string ConfigDir()
         {
@@ -30,6 +31,7 @@ namespace Pcoffee
         {
             Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en";
             Theme = "color";
+            LeaseSleepMode = "restart";
             Settings.Clear();
             try
             {
@@ -43,6 +45,7 @@ namespace Pcoffee
                     Settings[key] = val;
                     if (key == "lang" && HasLang(val.ToLowerInvariant())) Lang = val.ToLowerInvariant();
                     if (key == "theme" && (val == "color" || val == "mono")) Theme = val;
+                    if (key == "leasesleepmode" && (val == "restart" || val == "grace")) LeaseSleepMode = val;
                 }
             }
             catch (IOException) { }
@@ -79,10 +82,43 @@ namespace Pcoffee
             else Settings.Remove(key);
         }
 
+        public static List<string> GetWatchedPaths()
+        {
+            var indexed = new SortedDictionary<int, string>();
+            foreach (KeyValuePair<string, string> kv in Settings)
+            {
+                if (!kv.Key.StartsWith("watched.", StringComparison.Ordinal)) continue;
+                int index;
+                if (!int.TryParse(kv.Key.Substring("watched.".Length), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out index)) continue;
+                string path = WatchedPrograms.NormalizePath(kv.Value);
+                if (path.Length > 0) indexed[index] = path;
+            }
+            return new List<string>(indexed.Values);
+        }
+
+        public static void SetWatchedPaths(IEnumerable<string> paths)
+        {
+            var oldKeys = new List<string>();
+            foreach (string key in Settings.Keys)
+                if (key.StartsWith("watched.", StringComparison.Ordinal)) oldKeys.Add(key);
+            foreach (string key in oldKeys) Settings.Remove(key);
+            int index = 0;
+            if (paths == null) return;
+            foreach (string raw in paths)
+            {
+                string path = WatchedPrograms.NormalizePath(raw);
+                if (path.Length == 0) continue;
+                Settings["watched." + index.ToString(CultureInfo.InvariantCulture)] = path;
+                index++;
+            }
+        }
+
         public static void Save()
         {
             Settings["lang"] = Lang;
             Settings["theme"] = Theme;
+            Settings["leasesleepmode"] = LeaseSleepMode;
             try
             {
                 Directory.CreateDirectory(ConfigDir());

@@ -142,6 +142,13 @@ try {
     $out = Invoke-Pc @('release')
     Check 'release: cancels all timers and returns OFF' ($script:lastExit -eq 0 -and $out -match 'pcoffee \S*OFF') "exit=$($script:lastExit) out=$out"
 
+    $out = Invoke-Pc @('lease', 'hold', 'sandbox', '60')
+    Check 'lease: hold works' ($script:lastExit -eq 0 -and $out -match 'held') "exit=$($script:lastExit) out=$out"
+    $out = Invoke-Pc @('lease', 'status')
+    Check 'lease: status lists active lease' ($script:lastExit -eq 0 -and $out -match 'sandbox' -and $out -match 'combined: on') "exit=$($script:lastExit) out=$out"
+    $out = Invoke-Pc @('lease', 'release', 'sandbox')
+    Check 'lease: release removes lease' ($script:lastExit -eq 0 -and $out -match 'released') "exit=$($script:lastExit) out=$out"
+
     $out = Invoke-Pc @('awake', '60')
     if ($script:lastExit -eq 0) {
         Check 'awake: timer set and visible' ($out -match 'wake at') "out=$out"

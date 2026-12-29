@@ -29,7 +29,7 @@ namespace Pcoffee
         private ToolStripMenuItem _menuAutostart;
         private ToolStripMenuItem _powerHibernate, _powerShutdown, _powerRestart;
         private ToolStripMenuItem _resetAwake, _resetHold, _resetSleep;
-        private ToolStripMenuItem _groupHold, _groupSleep, _groupAwake;
+        private ToolStripMenuItem _groupHold, _groupSleep, _groupAwake, _groupLeases;
         private readonly PowerConfirm _powerConfirm = new PowerConfirm();
         private bool _suppressPowerClose;
 
@@ -38,12 +38,17 @@ namespace Pcoffee
         private DateTime _holdUntil = DateTime.MinValue;
         private DateTime _wakeAt = DateTime.MinValue;
         private DateTime _sleepAt = DateTime.MinValue;
+        private TimeSpan _sleepDuration = TimeSpan.Zero;
+        private readonly LeaseRegistry _leases = new LeaseRegistry();
+        private List<string> _watchedPaths = new List<string>();
+        private DateTime _lastWatchSync = DateTime.MinValue;
         private volatile bool _wantExit;
 
         public TrayContext(string pipeName)
         {
             _pipeName = pipeName;
             _isAdmin = WakeTimer.IsAdmin();
+            _watchedPaths = Loc.GetWatchedPaths();
             _ui = new Control();
             ForceHandle(_ui);
 
@@ -62,6 +67,7 @@ namespace Pcoffee
                 if (e.Button == MouseButtons.Left) OnIconClick(null, EventArgs.Empty);
             };
             UpdateUI();
+            SyncWatched(DateTime.Now, true);
 
             _exitTimer = new System.Windows.Forms.Timer { Interval = 150 };
             _exitTimer.Tick += delegate
@@ -99,15 +105,26 @@ namespace Pcoffee
             return (a[0] ? 1 : 0) + (a[1] ? 1 : 0) + (a[2] ? 1 : 0);
         }
 
+        private bool LeaseActive(DateTime now)
+        {
+            return _leases.AnyActive(now);
+        }
+
+        private bool CombinedAwake(DateTime now)
+        {
+            return _awake || LeaseActive(now);
+        }
+
         private Icon GetIcon()
         {
             bool[] slots = ActiveSlots();
-            string key = Loc.Theme + ":" + (_awake ? "1" : "0") + ":" +
+            bool awake = CombinedAwake(DateTime.Now);
+            string key = Loc.Theme + ":" + (awake ? "1" : "0") + ":" +
                          (slots[0] ? "1" : "0") + (slots[1] ? "1" : "0") + (slots[2] ? "1" : "0");
             Icon icon;
             if (!_icons.TryGetValue(key, out icon))
             {
-                icon = Icons.Make(Loc.Theme, _awake, slots);
+                icon = Icons.Make(Loc.Theme, awake, slots);
                 _icons[key] = icon;
             }
             return icon;
@@ -185,6 +202,11 @@ namespace Pcoffee
             foreach (ToolStripItem item in awakeGroup.DropDownItems)
                 if (item is ToolStripMenuItem) item.Enabled = _isAdmin;
             menu.Items.Add(awakeGroup);
+
+            var leasesGroup = new ToolStripMenuItem(Loc.T("groupLeases"));
+            _groupLeases = leasesGroup;
+            leasesGroup.DropDown.Opening += delegate { PopulateLeasesMenu(leasesGroup); };
+            menu.Items.Add(leasesGroup);
 
             menu.Items.Add(new ToolStripSeparator());
             _menuDisplay = new ToolStripMenuItem(Loc.T("display"), null, OnDisplay);
@@ -324,18 +346,183 @@ namespace Pcoffee
             else MessageBox.Show(error, "pcoffee", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
+        private static string LeaseMenuText(Lease lease)
+        {
+            if (lease.Kind == LeaseKind.Watched)
+            {
+                string path = lease.Id.StartsWith(WatchedPrograms.LeasePrefix, StringComparison.OrdinalIgnoreCase)
+                    ? lease.Id.Substring(WatchedPrograms.LeasePrefix.Length)
+                    : lease.Id;
+                return Loc.T("watchedRunningItem", Path.GetFileName(path));
+            }
+            string label = Loc.T("tipLease", lease.Id);
+            if (lease.HasExpiry) return Loc.T("leaseLineWithTime", label, lease.ExpiresAt.ToString("HH:mm"));
+            return label;
+        }
+
+        private void PopulateLeasesMenu(ToolStripMenuItem group)
+        {
+            while (group.DropDownItems.Count > 0)
+            {
+                ToolStripItem old = group.DropDownItems[0];
+                group.DropDownItems.RemoveAt(0);
+                old.Dispose();
+            }
+            DateTime now = DateTime.Now;
+            List<Lease> active = _leases.Active(now);
+            bool hasExplicit = false;
+            foreach (Lease lease in active)
+            {
+                if (lease.Kind == LeaseKind.Watched) continue;
+                hasExplicit = true;
+                var line = new ToolStripMenuItem(LeaseMenuText(lease));
+                line.Enabled = false;
+                group.DropDownItems.Add(line);
+            }
+            List<WatchedStatus> watched = WatchedPrograms.Check(_watchedPaths);
+            foreach (WatchedStatus status in watched)
+            {
+                var line = new ToolStripMenuItem(Loc.T(status.Running ? "watchedRunningItem" : "watchedNotRunningItem",
+                    status.Name));
+                line.Enabled = false;
+                group.DropDownItems.Add(line);
+            }
+            if (!hasExplicit && watched.Count == 0)
+            {
+                var empty = new ToolStripMenuItem(Loc.T("leasesEmpty"));
+                empty.Enabled = false;
+                group.DropDownItems.Add(empty);
+            }
+            group.DropDownItems.Add(new ToolStripSeparator());
+            group.DropDownItems.Add(Loc.T("watchedPrograms"), null, delegate { OpenWatchedPrograms(); });
+            group.DropDownItems.Add(Loc.T("sleepAfterWork",
+                Loc.T(Loc.LeaseSleepMode == "grace" ? "leaseModeGrace" : "leaseModeRestart")), null,
+                delegate
+                {
+                    Loc.LeaseSleepMode = Loc.LeaseSleepMode == "grace" ? "restart" : "grace";
+                    Loc.Save();
+                    UpdateUI();
+                });
+        }
+
+        private void OpenWatchedPrograms()
+        {
+            using (var form = new WatchedProgramsForm(_watchedPaths))
+            {
+                if (form.ShowDialog() != DialogResult.OK) return;
+                ApplyWatchedPaths(form.Paths);
+            }
+        }
+
+        private void ApplyWatchedPaths(List<string> paths)
+        {
+            var next = new List<string>();
+            if (paths != null)
+                foreach (string path in paths) next = WatchedPrograms.AddPath(next, path);
+            foreach (string oldPath in _watchedPaths)
+            {
+                bool kept = false;
+                foreach (string newPath in next)
+                    if (string.Equals(newPath, oldPath, StringComparison.OrdinalIgnoreCase)) { kept = true; break; }
+                if (!kept) _leases.Release(WatchedPrograms.LeaseId(oldPath));
+            }
+            _watchedPaths = next;
+            Loc.SetWatchedPaths(next);
+            Loc.Save();
+            _lastWatchSync = DateTime.MinValue;
+            SyncWatched(DateTime.Now, true);
+            LeaseStateChanged(DateTime.Now);
+        }
+
+        private void AdjustSleepForLeases(DateTime now)
+        {
+            if (_sleepAt == DateTime.MinValue) return;
+            if (_leases.AnyActive(now)) return;
+            DateTime adjusted = LeaseSleepRules.AdjustAfterLeasesEnd(_sleepAt, _sleepDuration,
+                LeaseSleepRules.ParseMode(Loc.LeaseSleepMode), now);
+            if (adjusted != _sleepAt) _sleepAt = adjusted;
+        }
+
+        private void LeaseStateChanged(DateTime now)
+        {
+            AdjustSleepForLeases(now);
+            _stateChanged.Set();
+            UpdateUI();
+        }
+
+        private void SyncWatched(DateTime now, bool force)
+        {
+            if (!force && (now - _lastWatchSync).TotalMilliseconds < 2000) return;
+            _lastWatchSync = now;
+            bool changed = false;
+            List<WatchedStatus> statuses = WatchedPrograms.Check(_watchedPaths);
+            foreach (WatchedStatus status in statuses)
+            {
+                string leaseId = WatchedPrograms.LeaseId(status.Path);
+                if (status.Running)
+                {
+                    if (!_leases.Contains(leaseId))
+                    {
+                        _leases.Hold(leaseId, 0, status.Name, now, LeaseKind.Watched);
+                        changed = true;
+                    }
+                }
+                else if (_leases.Contains(leaseId))
+                {
+                    _leases.Release(leaseId);
+                    changed = true;
+                }
+            }
+            if (changed) LeaseStateChanged(now);
+        }
+
+        private string LeaseStatusText()
+        {
+            DateTime now = DateTime.Now;
+            bool manual = _awake;
+            List<Lease> active = _leases.Active(now);
+            bool combined = manual || active.Count > 0;
+            var sb = new StringBuilder();
+            sb.Append('\n').Append(Loc.T("leaseManualLine",
+                Loc.T(manual ? "leaseStateOn" : "leaseStateOff")));
+            if (active.Count == 0)
+                sb.Append('\n').Append("  ").Append(Loc.T("leasesEmpty"));
+            else
+            {
+                foreach (Lease lease in active)
+                {
+                    string label = lease.Kind == LeaseKind.Watched
+                        ? Loc.T("tipWatch", Path.GetFileName(lease.Id.StartsWith(WatchedPrograms.LeasePrefix,
+                            StringComparison.OrdinalIgnoreCase)
+                            ? lease.Id.Substring(WatchedPrograms.LeasePrefix.Length) : lease.Id))
+                        : Loc.T("tipLease", lease.Id);
+                    string time = lease.HasExpiry ? "  " + lease.ExpiresAt.ToString("HH:mm") : "";
+                    sb.Append('\n').Append("  ").Append(label).Append(time);
+                }
+            }
+            sb.Append('\n').Append(Loc.T("leaseCombinedLine",
+                Loc.T(combined ? "leaseStateOn" : "leaseStateOff")));
+            return sb.ToString();
+        }
+
         private void UpdateUI()
         {
             _icon.Icon = GetIcon();
             _icon.Text = TooltipText();
             if (_menuToggle != null)
-                _menuToggle.Text = (_awake || TimerCount() > 0) ? Loc.T("toggleOn") : Loc.T("toggleOff");
+                _menuToggle.Text = (_awake || LeaseActive(DateTime.Now) || TimerCount() > 0)
+                    ? Loc.T("toggleOn") : Loc.T("toggleOff");
             if (_groupHold != null)
                 _groupHold.Text = GroupTitle("groupHold", _awake && _holdUntil != DateTime.MinValue);
             if (_groupSleep != null)
                 _groupSleep.Text = GroupTitle("groupSleep", _sleepAt != DateTime.MinValue);
             if (_groupAwake != null)
                 _groupAwake.Text = GroupTitle("groupAwake", _wakeAt != DateTime.MinValue);
+            if (_groupLeases != null)
+            {
+                int leaseCount = _leases.Active(DateTime.Now).Count;
+                _groupLeases.Text = leaseCount > 0 ? Loc.T("groupLeasesCount", leaseCount) : Loc.T("groupLeases");
+            }
             if (_menuTheme != null)
                 _menuTheme.Text = Loc.Theme == "mono" ? Loc.T("themeNext") : Loc.T("theme");
             if (_menuLang != null)
@@ -351,6 +538,7 @@ namespace Pcoffee
             _holdUntil = holdUntil;
             _wakeAt = wakeAt;
             _sleepAt = sleepAt;
+            if (sleepAt == DateTime.MinValue) _sleepDuration = TimeSpan.Zero;
             _stateChanged.Set();
             UpdateUI();
             return StatusText();
@@ -382,6 +570,24 @@ namespace Pcoffee
                 lines.Add(_holdUntil != DateTime.MinValue ? TimedLine("tipHold", _holdUntil) : StaticLine("tipAwake"));
             if (_sleepAt != DateTime.MinValue) lines.Add(TimedLine("tipSleep", _sleepAt));
             if (_wakeAt != DateTime.MinValue) lines.Add(TimedLine("tipWake", _wakeAt));
+            DateTime now = DateTime.Now;
+            foreach (Lease lease in _leases.Active(now))
+            {
+                if (lease.Kind == LeaseKind.Watched)
+                {
+                    string path = lease.Id.StartsWith(WatchedPrograms.LeasePrefix, StringComparison.OrdinalIgnoreCase)
+                        ? lease.Id.Substring(WatchedPrograms.LeasePrefix.Length) : lease.Id;
+                    lines.Add(new TimerLine { Label = Loc.T("tipWatch", Path.GetFileName(path)), Time = "" });
+                }
+                else
+                {
+                    lines.Add(new TimerLine
+                    {
+                        Label = Loc.T("tipLease", lease.Id),
+                        Time = lease.HasExpiry ? lease.ExpiresAt.ToString("HH:mm") : ""
+                    });
+                }
+            }
             return lines;
         }
 
@@ -411,6 +617,7 @@ namespace Pcoffee
 
         private string ReleaseAll()
         {
+            _leases.ReleaseAll();
             DateTime wake = _wakeAt;
             if (wake != DateTime.MinValue && WakeTimer.Clear()) wake = DateTime.MinValue;
             return ApplyState(false, DateTime.MinValue, wake, DateTime.MinValue);
@@ -493,7 +700,8 @@ namespace Pcoffee
             {
                 try
                 {
-                    Native.SetThreadExecutionState(_awake ? CurrentFlags() : Native.ES_CONTINUOUS);
+                    bool hold = _awake || _leases.AnyActive(DateTime.Now);
+                    Native.SetThreadExecutionState(hold ? CurrentFlags() : Native.ES_CONTINUOUS);
                     _flagsApplied.Set();
                     PostToUi(CheckDueTimers);
                     _stateChanged.WaitOne(1000);
@@ -505,12 +713,18 @@ namespace Pcoffee
         private void CheckDueTimers()
         {
             DateTime now = DateTime.Now;
+            int expired = _leases.RemoveExpired(now);
+            if (expired > 0) LeaseStateChanged(now);
+            SyncWatched(now, false);
             if (TimerRules.IsDue(_sleepAt, now))
             {
-                ApplyState(false, DateTime.MinValue, _wakeAt, DateTime.MinValue);
-                _flagsApplied.WaitOne(500);
-                Native.SetSuspendState(false, true, false);
-                return;
+                if (!_leases.AnyActive(now))
+                {
+                    ApplyState(false, DateTime.MinValue, _wakeAt, DateTime.MinValue);
+                    _flagsApplied.WaitOne(500);
+                    Native.SetSuspendState(false, true, false);
+                    return;
+                }
             }
             if (_awake && TimerRules.IsDue(_holdUntil, now))
                 ApplyState(false, DateTime.MinValue, _wakeAt, _sleepAt);
@@ -523,7 +737,20 @@ namespace Pcoffee
             string reply = null;
             try
             {
-                _ui.Invoke((MethodInvoker)delegate { reply = Handle(command); });
+                _ui.Invoke((MethodInvoker)delegate
+                {
+                    if (LeaseProtocol.LooksLikeJson(command))
+                    {
+                        DateTime now = DateTime.Now;
+                        LeaseReply leaseReply = LeaseProtocol.Process(_leases, command, now, _awake);
+                        if (leaseReply.Changed) LeaseStateChanged(now);
+                        reply = leaseReply.Reply;
+                    }
+                    else
+                    {
+                        reply = Handle(command);
+                    }
+                });
             }
             catch (Exception ex)
             {
@@ -626,6 +853,20 @@ namespace Pcoffee
                     Loc.Save();
                     UpdateUI();
                     return Loc.T("themeSet") + ": " + Loc.Theme;
+                case "lease_status": return LeaseStatusText();
+                case "lease_mode":
+                    if (parts.Length > 1)
+                    {
+                        string mode = parts[1].ToLowerInvariant();
+                        if (mode != "restart" && mode != "grace") return Fail(Loc.T("errLeaseMode"));
+                        Loc.LeaseSleepMode = mode;
+                        Loc.Save();
+                        UpdateUI();
+                        return Loc.T("leaseModeSet",
+                            Loc.T(mode == "grace" ? "leaseModeGrace" : "leaseModeRestart"));
+                    }
+                    return Loc.T("leaseModeCurrent",
+                        Loc.T(Loc.LeaseSleepMode == "grace" ? "leaseModeGrace" : "leaseModeRestart"));
                 case "status": return StatusText();
                 case "tray":
                     if (parts.Length > 1 && parts[1].ToLowerInvariant() == "exit")
@@ -654,6 +895,8 @@ namespace Pcoffee
             DateTime wake = _wakeAt;
             if (!TimerRules.KeepWakeAfterSleep(_wakeAt, at) && WakeTimer.Clear())
                 wake = DateTime.MinValue;
+            TimeSpan duration = at - DateTime.Now;
+            _sleepDuration = duration > TimeSpan.Zero ? duration : TimeSpan.Zero;
             return ApplyState(keepHold, keepHold ? _holdUntil : DateTime.MinValue, wake, at);
         }
 
