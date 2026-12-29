@@ -42,7 +42,7 @@ Pushing a `v<major>.<minor>.<patch>` tag triggers `.github/workflows/release.yml
 Verify a published release:
 
 ```powershell
-gh release download v0.1.0 --pattern pcoffee.zip --dir dist
+gh release download v0.2.0 --pattern pcoffee.zip --dir dist
 gh attestation verify dist\pcoffee.zip --repo leni8ec/pcoffee
 ```
 

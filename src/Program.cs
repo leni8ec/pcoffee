@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("pcoffee ☕Keeps device awake while your AI agents work. Drink coffee! ☕")]
 [assembly: AssemblyProduct("pcoffee")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Aleksandr Ladenko (leni8ec)")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 namespace Pcoffee
 {

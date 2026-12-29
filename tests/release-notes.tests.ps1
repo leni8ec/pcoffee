@@ -41,6 +41,7 @@ try {
     Commit 'perf(tray): faster status'
     Commit 'fix(tray): newest fix' 'Closes #44'
     Commit 'feat(research): skip research'
+    Commit 'feat(tests): skip tests'
     Commit 'perf: faster startup'
     Commit 'chore: skip chore'
     Commit 'feat(tray): newest feature' 'Closes #42'

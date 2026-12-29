@@ -45,7 +45,7 @@ if ($logResult.ExitCode -ne 0) {
     throw "git log failed for range: $range"
 }
 
-$excludedScopes = @('docs', 'research', 'initiative', 'release', 'plans', 'ci', 'test')
+$excludedScopes = @('docs', 'research', 'initiative', 'release', 'plans', 'ci', 'test', 'tests')
 $closingPattern = '(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*(?:[\w.-]+/[\w.-]+)?#(\d+)\b'
 $features = @()
 $fixes = @()
