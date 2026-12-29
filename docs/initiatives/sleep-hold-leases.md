@@ -41,21 +41,21 @@ Three complementary mechanisms cover different levels of integration without req
 
 An active lease must not only block sleep immediately; it must also defer an armed sleep timer while work continues. If the user set `sleep 30` and a program is still working when the timer would fire, the sleep action must not cancel the lease or discard the user's sleep intent. The sleep timer stays armed while leases hold sleep off.
 
-Two configurable modes are planned:
+Two configurable modes:
 
-- **Restart after work (default):** when the last lease ends, the sleep timer restarts with its full configured duration, as if the user had just become idle. If the user set `sleep 30` at 10:00 and a program works from 10:10 to 11:00, the PC stays awake until 11:30.
-- **Sleep after work:** when the last lease ends, an armed sleep timer fires after a short grace tick instead of granting a new full window. This keeps the "sleep as soon as the work finishes" behavior available as an explicit preference.
+- **New countdown (default, `countdown`):** when the last lease ends, the sleep timer starts again with its configured sleep duration, as if the user had just set the timer. The duration is whatever was configured for the sleep timer, not a fixed interval. If the user set `sleep 30` at 10:00 and a program works from 10:10 to 11:00, the PC stays awake until 11:30.
+- **Soon after work (`soon`):** when the last lease ends, an armed sleep timer fires after 5 seconds instead of granting a new full window. This keeps the "sleep as soon as the work finishes" behavior available as an explicit preference.
 
-Example: at 10:00 the user sets `sleep 30` (due 10:30). A program works from 10:10 to 11:00. With **restart after work**, sleep fires at 11:30; with **sleep after work**, it fires shortly after 11:00.
+Example: at 10:00 the user sets `sleep 30` (due 10:30). A program works from 10:10 to 11:00. With **new countdown**, sleep fires at 11:30; with **soon**, it fires 5 seconds after 11:00.
 
 Existing overlap rules for manual `hold` and `sleep` timers remain in [behavior.md](../behavior.md); leases add a separate postponement layer rather than deleting the sleep timer.
 
 ## Resolved implementation decisions (2026-12-29)
 
 - **Manual override:** manual `release` and turning the tray toggle or left-click off clear manual hold, timers, and all leases; per-ID lease `release` removes only that lease. `hold reset` clears only the manual hold timer.
-- **Watched matching:** configured entries match the exact full executable path case-insensitively and track any running PIDs, polled every 2 seconds; synthetic lease ID is `watch:<full path>`. Adding uses a running-process picker; unreadable/elevated process paths are skipped.
-- **Persistence:** watched paths live as `watched.0`, `watched.1`, ... and the sleep-after-work mode as `leasesleepmode` in `settings.txt`; defaults are no watched entries and `restart`.
-- **Grace interval:** the `grace` mode sleeps 5 seconds after the last lease ends; `restart` (default) re-arms the full configured sleep duration.
+- **Watched matching:** configured entries match the exact full executable path case-insensitively and track any running PIDs, checked once a minute (process presence only, not real activity; dialogs say so explicitly); synthetic lease ID is `watch:<full path>`. Adding uses a running-process picker; unreadable/elevated process paths are skipped. `Clear all` removes every watched program from the `Leases` submenu and the watched-programs dialog. Dialog positions are remembered.
+- **Persistence:** watched paths live as `watched.0`, `watched.1`, ..., dialog positions as `watched_x`/`watched_y` and `picker_x`/`picker_y`, and the sleep-after-work mode as `leasesleepmode` in `settings.txt`; defaults are no watched entries and `countdown`; legacy `restart`/`grace` values normalize on load.
+- **Soon interval:** the `soon` mode sleeps 5 seconds after the last lease ends; `countdown` (default) re-arms the configured sleep duration. The `Leases` submenu stays open while toggling the mode.
 - **Wrapper defaults:** `pc lease run` uses `run:<child-pid>` as default ID, a 300-second TTL renewed at half the TTL, releases on exit, and propagates the child exit code.
 - **Protocol replies:** single-line JSON with `v`, `ok`, and `error` on failure; `hold` includes `id`/`ttl`/`expiresIn`, `release` includes `id`/`released`, and `status` includes `manual`, `combined`, and `leases` with `source`.
 

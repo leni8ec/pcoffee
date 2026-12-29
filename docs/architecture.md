@@ -27,7 +27,7 @@ Product intent: a small Windows tray utility and CLI that hold sleep, schedule s
 - Timer windows never overlap as described in [behavior.md](behavior.md); a new timer wins, and manual release or click cancellation clears timers subject to the wake-timer elevation limit.
 - A sleep hold is released for every cancellation path, including CLI, tray click, timer expiry, lease release or expiry, and application exit.
 - The PC stays awake while the manual hold is on or at least one lease is active; releasing one lease by ID must not affect other leases or the manual hold, while manual `release` and the tray toggle/click clear every lease.
-- An armed sleep timer due while a lease is active stays armed instead of firing; when the last lease ends it is rescheduled according to the configured mode (`restart` with the full configured duration, or `grace` after the short grace tick).
+- An armed sleep timer due while a lease is active stays armed instead of firing; when the last lease ends it is rescheduled according to the configured mode (`countdown` with the configured sleep duration, or `soon` after the 5-second grace tick).
 - Lease TTL expiry is the safety net for crashed or unreachable clients; no lease may outlive its TTL, and watched leases follow running full-path matches only.
 - State changes and UI updates are serialized; background loops only request transitions and must not kill the control endpoint on a malformed or failing command.
 - CLI and tray share the same time grammar, exit codes, and localized messages; a missing translation falls back to English instead of showing a raw key.
@@ -39,3 +39,4 @@ Product intent: a small Windows tray utility and CLI that hold sleep, schedule s
 - The endpoint is local and per-user, so separate accounts cannot interfere.
 - Plain-text commands cover status, hold, sleep, awake, display, theme, language, tray start/exit/autostart, purge, and other power actions; invalid input returns a localized error reply and a non-zero CLI exit code.
 - Lease commands are additive JSON lines with `"v":1` (`hold`, `release`, `status`) on the same endpoint; requests carry `id`, optional `ttl` in seconds and `reason`, and replies are single-line JSON with `ok` or `error`. Behavior is owned by [behavior.md](behavior.md#sleep-hold-leases).
+- Help topics (`pc help timers|leases|power|net|settings|all` and `pc help <command>`) are rendered from localized command blocks; the overview stays compact and links to the topics.

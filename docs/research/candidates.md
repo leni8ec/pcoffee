@@ -75,7 +75,7 @@ Need: one convenient way to control Windows 11 sleep locally (tray icon) and rem
 
 | Tool | Named leases (id/TTL) | Watched apps | PID / command wrapper | Sleep timer deferral |
 |---|---|---|---|---|
-| pcoffee | ✓ JSON/CLI, multiple IDs, refresh/expiry | ✓ full exe path | ✓ `pc lease run -- <command>` | ✓ restart/grace after last lease |
+| pcoffee | ✓ JSON/CLI, multiple IDs, refresh/expiry | ✓ full exe path, checked once a minute, Clear all | ✓ `pc lease run -- <command>` | ✓ countdown/soon after last lease |
 | PowerToys Awake | partial: single PID-bound hold (`--pid` / `--use-parent-pid`) | — | partial: attaches to existing PID, no command launcher | — (no sleep timer) |
 | Zhorn Caffeine | — | partial: `-watchwindow:xx` window-title match | — | — (no sleep timer) |
 | Caffeine-for-Windows | — | — | — | — (no sleep timer) |

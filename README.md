@@ -14,27 +14,28 @@ A small free, open-source **keep awake** tray utility for Windows 10/11 and a li
 
 A lightweight **Caffeine alternative** and **PowerToys Awake alternative** for Windows: a clickable tray icon, CLI control of the running process over SSH, sleep/wake timers, and Wake-on-LAN in one portable utility without a background service.
 
-| Tool | Tray one-click | CLI control of running instance | SSH | Hold timer | Sleep timer | Wake timer | Wake-on-LAN | Display hold | Display off | Portable / admin | License |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **pcoffee** | yes | yes | yes | yes | yes | yes (admin) | yes | yes | yes | portable; admin only for wake timer | MIT |
-| PowerToys Awake | partial (mode menu) | partial (`--use-pt-config` + JSON; `--pid` / `--time-limit`) | partial (edit JSON) | yes (`--time-limit`, `--expire-at`) | — | — | — | yes (`--display-on` / Keep screen on) | — | needs PowerToys install | MIT |
-| Caffeine (Zhorn) | yes | yes (`-appon`, `-appoff`, `-apptoggle`) | partial (CLI switches; SSH untested) | yes (`-activefor`, `-exitafter`, `-activeperiods`) | — | — | — | partial (`-stes` / simulated input) | — | single tray exe | proprietary |
-| Caffeine-for-Windows | yes | — (no IPC; startup flags `-on`, `-off`, `-minutes`) | — | yes (`-minutes`) | — | — | — | yes | — | portable single exe | MIT |
-| NoSleep | yes | — (no IPC; `--lang` only) | — | yes (watched apps) | — | — | — | yes (Keep screen on) | — | portable, no admin | Unlicense |
-| keep-awake | — | via PID (`list`, `stop <pid>`) | yes | yes (timeout) | — | — | — | — | — | portable CLI | BSD-3-Clause |
-| OpenCode plugins | — | — | — | while agent session runs | — | — | — | — | — | depends on plugin | varies |
+| Feature | **pcoffee** | PowerToys Awake | Caffeine (Zhorn) | Caffeine-for-Windows | NoSleep | keep-awake | OpenCode plugins |
+|---|---|---|---|---|---|---|---|
+| Tray one-click | yes | partial (mode menu) | yes | yes | yes | — | — |
+| CLI control of running instance | yes | partial (`--use-pt-config` + JSON; `--pid` / `--time-limit`) | yes (`-appon`, `-appoff`, `-apptoggle`) | — (startup flags `-on`, `-off`, `-minutes`) | — (`--lang` only) | via PID (`list`, `stop <pid>`) | — |
+| SSH | yes | partial (edit JSON) | partial (CLI switches; SSH untested) | — | — | yes | — |
+| Hold timer | yes | yes (`--time-limit`, `--expire-at`) | yes (`-activefor`, `-exitafter`, `-activeperiods`) | yes (`-minutes`) | yes (watched apps) | yes (timeout) | while agent session runs |
+| Sleep timer | yes | — | — | — | — | — | — |
+| Wake timer | yes (admin) | — | — | — | — | — | — |
+| Wake-on-LAN | yes | — | — | — | — | — | — |
+| Display hold | yes | yes (`--display-on` / Keep screen on) | partial (`-stes` / simulated input) | yes | yes (Keep screen on) | — | — |
+| Display off | yes | — | — | — | — | — | — |
+| Portable / admin | portable; admin only for wake timer | needs PowerToys install | single tray exe | portable single exe | portable, no admin | portable CLI | depends on plugin |
+| License | MIT | MIT | proprietary | MIT | Unlicense | BSD-3-Clause | varies |
 
 **Per-program sleep holds and automation**
 
-| Tool | Named leases (id / TTL) | Watched apps | PID / command wrapper | Sleep timer deferred by work |
-|---|---|---|---|---|
-| **pcoffee** | yes (JSON + CLI, refresh/expiry, multiple IDs) | yes (full exe path, running-process picker) | yes (`pc lease run -- <command>`) | yes (`restart` or `grace` after last lease) |
-| PowerToys Awake | partial (single PID-bound hold via `--pid` / `--use-parent-pid`; no named IDs or TTL refresh) | no | partial (`--pid` attaches to an existing process; no command launcher) | no (no sleep timer) |
-| Caffeine (Zhorn) | no (single global toggle) | partial (`-watchwindow:xx` matches window title, not exe path) | no | no (no sleep timer) |
-| Caffeine-for-Windows | no | no | no | no (no sleep timer) |
-| NoSleep | partial (watched app list acts as one automatic hold; no API/TTL/named release) | yes (app list; works only while NoSleep is enabled) | no | no (no sleep timer) |
-| keep-awake | partial (background hold with timeout and PID `list`/`stop`; no named API/TTL refresh) | no | partial (background copy tied to the launching session; no command launcher) | no (no sleep timer) |
-| OpenCode plugins | partial (session-scoped hold for OpenCode only) | no | no | no (no sleep timer) |
+| Feature | **pcoffee** | PowerToys Awake | Caffeine (Zhorn) | Caffeine-for-Windows | NoSleep | keep-awake | OpenCode plugins |
+|---|---|---|---|---|---|---|---|
+| Named leases (id / TTL) | yes (JSON + CLI, refresh/expiry, multiple IDs) | partial (single PID-bound hold via `--pid` / `--use-parent-pid`; no named IDs or TTL refresh) | no (single global toggle) | no | partial (watched app list acts as one automatic hold; no API/TTL/named release) | partial (background hold with timeout and PID `list`/`stop`; no named API/TTL refresh) | partial (session-scoped hold for OpenCode only) |
+| Watched apps | yes (full exe path, running-process picker, checked once a minute) | no | partial (`-watchwindow:xx` matches window title, not exe path) | no | yes (app list; works only while NoSleep is enabled) | no | no |
+| PID / command wrapper | yes (`pc lease run -- <command>`) | partial (`--pid` attaches to an existing process; no command launcher) | no | no | no | partial (background copy tied to the launching session; no command launcher) | no |
+| Sleep timer deferred by work | yes (`countdown` or `soon` after last lease) | no (no sleep timer) | no (no sleep timer) | no (no sleep timer) | no (no sleep timer) | no (no sleep timer) | no (no sleep timer) |
 
 pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH control of the running process, plus sleep timer, wake timer, display hold, Wake-on-LAN, named per-program sleep leases with TTL, watched programs, a command wrapper and sleep-timer deferral in one small portable utility. Full source-checked comparison and links: [docs/research/candidates.md](docs/research/candidates.md) (verified 2026-12-29).
 
@@ -45,7 +46,7 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 - Two icon themes (`color` and `mono`) and one indicator dot per active timer.
 - Optional autostart at Windows sign-in from the top-level `Autostart` menu item or `pc tray autostart add`.
 - `About (v<version>) ...` menu item opens the repository homepage.
-- `Leases` submenu for per-program sleep holds and watched programs, with a running-process picker and live running/not-running state.
+- `Leases` submenu for per-program sleep holds and watched programs, with a running-process picker, live running/not-running state (checked once a minute) and `Clear all`.
 - English and Russian interface, switchable in the menu or CLI.
 
 **Three timers**
@@ -64,7 +65,7 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 - CLI controls the running tray directly, without restarting it or killing processes.
 - Short time syntax: `60` means "in 60 minutes"; `.`, `,`, `-`, or `:` means a clock time (`22.50`, `22,50`, `22-50`, `22:50`).
 - Current status and active timers via `pc status`.
-- Per-program sleep-hold leases (`pc lease hold <id> [ttl]`, `pc lease release <id>`, `pc lease status`), a command wrapper (`pc lease run`), and sleep-after-work mode (`pc lease mode restart|grace`); adapters can also send `{"v":1,...}` JSON lines over the local control pipe.
+- Per-program sleep-hold leases (`pc lease hold <id> [ttl]`, `pc lease release <id>`, `pc lease status`), a command wrapper (`pc lease run`), and sleep-after-work mode (`pc lease mode countdown|soon`); adapters can also send `{"v":1,...}` JSON lines over the local control pipe.
 - Wake-on-LAN (magic packet) by MAC or local IP on the same network.
 - Turn off the display (`pc display off`); power actions (sleep now, hibernate, shut down, restart) are available from the tray menu and CLI.
 
@@ -105,7 +106,7 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc lease release <id>` | release one named lease |
 | `pc lease status` | show active leases and hold state |
 | `pc lease run [--id <id>] [--ttl <sec>] -- <command>` | run a command under a lease and release on exit |
-| `pc lease mode restart\|grace` | sleep timer after the last lease ends |
+| `pc lease mode countdown\|soon` | sleep timer after the last lease ends (`countdown` = new configured countdown, `soon` = in 5 s) |
 | `pc sleep 60` / `pc sleep 22.50` | sleep after 60 min / at 22:50 |
 | `pc sleep now` | suspend immediately (`pc sleep` is an alias) |
 | `pc sleep reset` | cancel the sleep timer |
@@ -120,7 +121,7 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc shutdown` / `pc restart` | power off / restart |
 | `pc purge` | stop tray, remove wake timer, autostart and pcoffee data |
 | `pc -v` / `pc --version` | show version |
-| `pc help` | show this help |
+| `pc help` | show help overview, topic (`timers`, `leases`, `power`, `net`, `settings`, `all`) or command |
 
 ## Remote over SSH
 
