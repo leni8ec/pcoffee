@@ -32,6 +32,8 @@ namespace Pcoffee
         private ToolStripMenuItem _groupHold, _groupSleep, _groupAwake, _groupLeases;
         private readonly PowerConfirm _powerConfirm = new PowerConfirm();
         private bool _suppressPowerClose;
+        private bool _suppressLeasesClose;
+        private const int WatchPollMs = 60000;
 
         private volatile bool _awake;
         private volatile bool _displayOn;
@@ -206,6 +208,13 @@ namespace Pcoffee
             var leasesGroup = new ToolStripMenuItem(Loc.T("groupLeases"));
             _groupLeases = leasesGroup;
             leasesGroup.DropDown.Opening += delegate { PopulateLeasesMenu(leasesGroup); };
+            leasesGroup.DropDown.ItemClicked += delegate(object sender, ToolStripItemClickedEventArgs e)
+            {
+                var clicked = e.ClickedItem as ToolStripMenuItem;
+                if (clicked != null && (clicked.Tag as string) == "leaseMode") _suppressLeasesClose = true;
+            };
+            leasesGroup.DropDown.Closing += OnLeasesMenuClosing;
+            leasesGroup.DropDown.Closed += delegate { _suppressLeasesClose = false; };
             PopulateLeasesMenu(leasesGroup);
             menu.Items.Add(leasesGroup);
 
@@ -312,6 +321,21 @@ namespace Pcoffee
             }
         }
 
+        private void OnLeasesMenuClosing(object sender, ToolStripDropDownClosingEventArgs e)
+        {
+            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && _suppressLeasesClose)
+            {
+                e.Cancel = true;
+                _suppressLeasesClose = false;
+            }
+        }
+
+        private static string ModeLabel(string mode)
+        {
+            return Loc.T(LeaseSleepRules.ParseMode(mode) == LeaseSleepMode.Soon
+                ? "leaseModeSoon" : "leaseModeCountdown");
+        }
+
         private void OpenPicker(string title, string timerKey, string verb)
         {
             string valueKey = "last_" + timerKey;
@@ -394,16 +418,22 @@ namespace Pcoffee
                 empty.Enabled = false;
                 group.DropDownItems.Add(empty);
             }
+            if (_watchedPaths.Count > 0)
+                group.DropDownItems.Add(Loc.T("watchedClearAll"), null,
+                    delegate { ApplyWatchedPaths(new List<string>()); });
             group.DropDownItems.Add(new ToolStripSeparator());
             group.DropDownItems.Add(Loc.T("watchedPrograms"), null, delegate { OpenWatchedPrograms(); });
-            group.DropDownItems.Add(Loc.T("sleepAfterWork",
-                Loc.T(Loc.LeaseSleepMode == "grace" ? "leaseModeGrace" : "leaseModeRestart")), null,
-                delegate
-                {
-                    Loc.LeaseSleepMode = Loc.LeaseSleepMode == "grace" ? "restart" : "grace";
-                    Loc.Save();
-                    UpdateUI();
-                });
+            var modeItem = new ToolStripMenuItem(Loc.T("sleepAfterWork", ModeLabel(Loc.LeaseSleepMode)));
+            modeItem.Tag = "leaseMode";
+            modeItem.Click += delegate
+            {
+                LeaseSleepMode next = LeaseSleepRules.ToggleMode(LeaseSleepRules.ParseMode(Loc.LeaseSleepMode));
+                Loc.LeaseSleepMode = LeaseSleepRules.ModeToken(next);
+                Loc.Save();
+                modeItem.Text = Loc.T("sleepAfterWork", ModeLabel(Loc.LeaseSleepMode));
+                UpdateUI();
+            };
+            group.DropDownItems.Add(modeItem);
         }
 
         private void OpenWatchedPrograms()
@@ -453,7 +483,7 @@ namespace Pcoffee
 
         private void SyncWatched(DateTime now, bool force)
         {
-            if (!force && (now - _lastWatchSync).TotalMilliseconds < 2000) return;
+            if (!force && (now - _lastWatchSync).TotalMilliseconds < WatchPollMs) return;
             _lastWatchSync = now;
             bool changed = false;
             List<WatchedStatus> statuses = WatchedPrograms.Check(_watchedPaths);
@@ -632,7 +662,7 @@ namespace Pcoffee
 
         private void OnToggle(object sender, EventArgs e)
         {
-            if (_awake || TimerCount() > 0)
+            if (_awake || TimerCount() > 0 || LeaseActive(DateTime.Now))
                 ReleaseAll();
             else
                 ApplyState(true, DateTime.MinValue, _wakeAt, DateTime.MinValue);
@@ -858,16 +888,15 @@ namespace Pcoffee
                 case "lease_mode":
                     if (parts.Length > 1)
                     {
-                        string mode = parts[1].ToLowerInvariant();
-                        if (mode != "restart" && mode != "grace") return Fail(Loc.T("errLeaseMode"));
-                        Loc.LeaseSleepMode = mode;
+                        LeaseSleepMode mode;
+                        if (!LeaseSleepRules.TryParseMode(parts[1], out mode))
+                            return Fail(Loc.T("errLeaseMode"));
+                        Loc.LeaseSleepMode = LeaseSleepRules.ModeToken(mode);
                         Loc.Save();
                         UpdateUI();
-                        return Loc.T("leaseModeSet",
-                            Loc.T(mode == "grace" ? "leaseModeGrace" : "leaseModeRestart"));
+                        return Loc.T("leaseModeSet", ModeLabel(Loc.LeaseSleepMode));
                     }
-                    return Loc.T("leaseModeCurrent",
-                        Loc.T(Loc.LeaseSleepMode == "grace" ? "leaseModeGrace" : "leaseModeRestart"));
+                    return Loc.T("leaseModeCurrent", ModeLabel(Loc.LeaseSleepMode));
                 case "status": return StatusText();
                 case "tray":
                     if (parts.Length > 1 && parts[1].ToLowerInvariant() == "exit")

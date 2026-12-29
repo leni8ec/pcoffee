@@ -81,7 +81,9 @@ try {
     Check 'version: --version matches -v' ($script:lastExit -eq 0 -and $out -match '^\s+\S+pcoffee \d+\.\d+\.\d+$') "out=$out"
 
     $out = Invoke-Pc @('help')
-    Check 'help: lists tray, autostart, status and version' ($script:lastExit -eq 0 -and $out -match 'pc tray start \| exit' -and $out -match 'pc tray autostart add \| remove' -and $out -match 'pc status \| st' -and $out -match 'pc -v \| --version') "exit=$($script:lastExit)"
+    Check 'help: overview lists core commands and topics' ($script:lastExit -eq 0 -and $out -match 'pc tray start \| exit' -and $out -match 'pc hold \| release' -and $out -match 'pc help timers') "exit=$($script:lastExit) out=$out"
+    $out = Invoke-Pc @('help', 'all')
+    Check 'help all: lists every command block' ($script:lastExit -eq 0 -and $out -match 'pc tray autostart add \| remove' -and $out -match 'pc status \| st' -and $out -match 'pc -v \| --version' -and $out -match 'pc lease mode countdown \| soon') "exit=$($script:lastExit)"
 
     $out = Invoke-Pc @('nope')
     Check 'errors: unknown command exits 1' ($script:lastExit -eq 1 -and $out.Length -gt 0) "exit=$($script:lastExit) out=$out"

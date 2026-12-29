@@ -132,14 +132,14 @@ namespace Pcoffee
             }
             if (args.Length == 3)
             {
-                string mode = args[2].ToLowerInvariant();
-                if (mode != "restart" && mode != "grace")
+                LeaseSleepMode mode;
+                if (!LeaseSleepRules.TryParseMode(args[2], out mode))
                 {
                     Console.Error.WriteLine(Loc.T("errLeaseMode"));
                     Environment.ExitCode = 1;
                     return;
                 }
-                SendPlain("lease_mode:" + mode);
+                SendPlain("lease_mode:" + LeaseSleepRules.ModeToken(mode));
             }
             else
             {

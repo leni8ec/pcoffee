@@ -318,6 +318,59 @@ namespace Pcoffee
             catch (ArgumentException) { }
         }
 
+        internal static string HelpText(string[] args)
+        {
+            string topic = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "";
+            if (args.Length <= 1 || topic.Length == 0 || topic == "help") return Loc.T("help");
+            if (topic == "all") return HelpPage(HelpAllBody());
+            if (topic == "tray" || topic == "timers" || topic == "leases" ||
+                topic == "power" || topic == "net" || topic == "settings")
+            {
+                string key = "help" + char.ToUpperInvariant(topic[0]) + topic.Substring(1);
+                return HelpPage(Loc.T(key));
+            }
+            string filtered = FilterHelpLines(topic);
+            if (filtered.Length > 0)
+                return HelpPage(Loc.T("helpFor", topic) + "\n\n" + filtered);
+            return null;
+        }
+
+        private static string HelpPage(string body)
+        {
+            return "\n" + Loc.T("helpCaption", Loc.T("description")) + "\n\n" +
+                body.Trim('\n') + "\n\n" + Loc.T("helpMore");
+        }
+
+        private static string HelpAllBody()
+        {
+            return string.Join("\n\n", new[]
+            {
+                Loc.T("helpTray"),
+                Loc.T("helpTimers"),
+                Loc.T("helpLeases"),
+                Loc.T("helpPower"),
+                Loc.T("helpNet"),
+                Loc.T("helpSettings")
+            });
+        }
+
+        private static string FilterHelpLines(string topic)
+        {
+            var matched = new List<string>();
+            foreach (string raw in HelpAllBody().Split('\n'))
+            {
+                string line = raw.TrimEnd('\r');
+                if (!line.StartsWith("  pc ", StringComparison.Ordinal)) continue;
+                string rest = line.Substring(5);
+                if (rest == topic ||
+                    rest.StartsWith(topic + " ", StringComparison.Ordinal) ||
+                    rest.StartsWith(topic + " |", StringComparison.Ordinal) ||
+                    rest.StartsWith(topic + ":", StringComparison.Ordinal))
+                    matched.Add(line);
+            }
+            return string.Join("\n", matched.ToArray());
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
@@ -346,7 +399,14 @@ namespace Pcoffee
             if (args.Length == 0 || args[0] == "-h" || args[0] == "--help" ||
                 args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine(Loc.T("help"));
+                string help = HelpText(args);
+                if (help == null)
+                {
+                    Console.Error.WriteLine(Loc.T("errHelpTopic", args.Length > 1 ? args[1] : ""));
+                    Environment.ExitCode = 1;
+                    return;
+                }
+                Console.WriteLine(help);
                 return;
             }
             if (args[0] == "-v" || args[0] == "--version" ||

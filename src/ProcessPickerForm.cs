@@ -12,26 +12,37 @@ namespace Pcoffee
 
         public string SelectedPath { get; private set; }
 
-        public ProcessPickerForm()
+        public ProcessPickerForm(Form owner)
         {
             Text = Loc.T("processPickerTitle");
-            StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false;
             MaximizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(860, 480);
+            ClientSize = new Size(860, 520);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9F);
+            WindowPlacement.Restore(this, "picker", owner);
+            FormClosing += delegate { WindowPlacement.Save(this, "picker"); };
 
             var root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 2,
+                RowCount = 3,
                 Padding = new Padding(8)
             };
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var hint = new Label
+            {
+                Text = Loc.T("processPickerHint"),
+                AutoSize = true,
+                MaximumSize = new Size(830, 0),
+                Margin = new Padding(3, 3, 3, 8)
+            };
+            root.Controls.Add(hint, 0, 0);
 
             _list = new ListView
             {
@@ -45,7 +56,7 @@ namespace Pcoffee
             _list.Columns.Add(Loc.T("processPickerProcess"), 200);
             _list.Columns.Add(Loc.T("watchedPath"), 600);
             _list.DoubleClick += delegate { AcceptSelection(); };
-            root.Controls.Add(_list, 0, 0);
+            root.Controls.Add(_list, 0, 1);
 
             var buttons = new FlowLayoutPanel
             {
@@ -58,7 +69,7 @@ namespace Pcoffee
             ok.Click += delegate { AcceptSelection(); };
             buttons.Controls.Add(ok);
             buttons.Controls.Add(cancel);
-            root.Controls.Add(buttons, 0, 1);
+            root.Controls.Add(buttons, 0, 2);
 
             Controls.Add(root);
             AcceptButton = ok;

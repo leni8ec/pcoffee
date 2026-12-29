@@ -135,31 +135,63 @@ namespace Pcoffee
 
     internal enum LeaseSleepMode
     {
-        Restart,
-        Grace
+        Countdown,
+        Soon
     }
 
     internal static class LeaseSleepRules
     {
-        public const int GraceSeconds = 5;
+        public const int SoonSeconds = 5;
 
         public static bool IsDeferred(DateTime sleepAt, bool anyActiveLease, DateTime now)
         {
             return TimerRules.IsActive(sleepAt) && anyActiveLease && now >= sleepAt;
         }
 
+        public static bool TryParseMode(string value, out LeaseSleepMode mode)
+        {
+            string normalized = (value ?? "").Trim().ToLowerInvariant();
+            if (normalized == "soon" || normalized == "grace")
+            {
+                mode = LeaseSleepMode.Soon;
+                return true;
+            }
+            if (normalized == "countdown" || normalized == "restart" || normalized == "fresh")
+            {
+                mode = LeaseSleepMode.Countdown;
+                return true;
+            }
+            mode = LeaseSleepMode.Countdown;
+            return false;
+        }
+
         public static LeaseSleepMode ParseMode(string value)
         {
-            return string.Equals(value, "grace", StringComparison.OrdinalIgnoreCase)
-                ? LeaseSleepMode.Grace
-                : LeaseSleepMode.Restart;
+            LeaseSleepMode mode;
+            TryParseMode(value, out mode);
+            return mode;
+        }
+
+        public static string ModeToken(LeaseSleepMode mode)
+        {
+            return mode == LeaseSleepMode.Soon ? "soon" : "countdown";
+        }
+
+        public static string NormalizeMode(string value)
+        {
+            return ModeToken(ParseMode(value));
+        }
+
+        public static LeaseSleepMode ToggleMode(LeaseSleepMode mode)
+        {
+            return mode == LeaseSleepMode.Soon ? LeaseSleepMode.Countdown : LeaseSleepMode.Soon;
         }
 
         public static DateTime AdjustAfterLeasesEnd(DateTime sleepAt, TimeSpan configuredDuration,
             LeaseSleepMode mode, DateTime now)
         {
             if (!TimerRules.IsActive(sleepAt) || sleepAt > now) return sleepAt;
-            if (mode == LeaseSleepMode.Grace) return now.AddSeconds(GraceSeconds);
+            if (mode == LeaseSleepMode.Soon) return now.AddSeconds(SoonSeconds);
             if (configuredDuration <= TimeSpan.Zero) configuredDuration = TimeSpan.FromMinutes(1);
             return now.Add(configuredDuration);
         }

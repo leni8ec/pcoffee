@@ -36,6 +36,7 @@ namespace Pcoffee.Tests
             RunLeaseSleepRuleTests();
             RunWatchedProgramTests();
             RunLeasesMenuTests();
+            RunHelpTopicTests();
             RunLocalizationTests();
             RunAutostartTests();
             RunPowerConfirmTests();
@@ -155,7 +156,8 @@ namespace Pcoffee.Tests
             BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             typeof(TrayContext).GetField("_isAdmin", flags).SetValue(context, false);
             typeof(TrayContext).GetField("_leases", flags).SetValue(context, new LeaseRegistry());
-            typeof(TrayContext).GetField("_watchedPaths", flags).SetValue(context, new List<string>());
+            typeof(TrayContext).GetField("_watchedPaths", flags).SetValue(context,
+                new List<string> { @"C:\Temp\Tools\Worker.exe" });
 
             var menu = new ContextMenuStrip();
             try
@@ -166,17 +168,24 @@ namespace Pcoffee.Tests
                 Check("leases menu: submenu is populated and can open",
                     leasesGroup != null && leasesGroup.HasDropDown && leasesGroup.DropDownItems.Count > 0);
                 bool hasWatched = false;
+                bool hasClearAll = false;
                 bool hasMode = false;
                 if (leasesGroup != null)
                 {
                     foreach (ToolStripItem item in leasesGroup.DropDownItems)
                     {
                         if (item.Text == Loc.T("watchedPrograms")) hasWatched = true;
-                        if (item.Text == Loc.T("sleepAfterWork", Loc.T("leaseModeRestart"))) hasMode = true;
+                        if (item.Text == Loc.T("watchedClearAll")) hasClearAll = true;
+                        if (item.Text == Loc.T("sleepAfterWork", Loc.T("leaseModeCountdown"))) hasMode = true;
                     }
                 }
-                Check("leases menu: includes watched programs and sleep-after-work mode",
-                    hasWatched && hasMode);
+                Check("leases menu: includes watched programs, Clear all and new mode label",
+                    hasWatched && hasClearAll && hasMode);
+                var closing = new ToolStripDropDownClosingEventArgs(ToolStripDropDownCloseReason.ItemClicked);
+                typeof(TrayContext).GetField("_suppressLeasesClose", flags).SetValue(context, true);
+                typeof(TrayContext).GetMethod("OnLeasesMenuClosing", flags).Invoke(context, new object[] { null, closing });
+                Check("leases menu: mode click keeps the menu open",
+                    closing.Cancel && !(bool)typeof(TrayContext).GetField("_suppressLeasesClose", flags).GetValue(context));
             }
             finally
             {
@@ -184,22 +193,52 @@ namespace Pcoffee.Tests
             }
         }
 
+        private static void RunHelpTopicTests()
+        {
+            Loc.Lang = "en";
+            string overview = Program.HelpText(new[] { "help" });
+            string timers = Program.HelpText(new[] { "help", "timers" });
+            string all = Program.HelpText(new[] { "help", "all" });
+            string hold = Program.HelpText(new[] { "help", "hold" });
+            string lease = Program.HelpText(new[] { "help", "lease" });
+            Check("help topics: overview is compact and points to topics",
+                overview != null && overview.Contains("pc hold | release") &&
+                !overview.Contains("pc purge") && overview.Contains("pc help timers") &&
+                overview.Contains("leases | power | net | settings | all"));
+            Check("help topics: timers, leases and all include full commands",
+                timers != null && timers.Contains("pc sleep now") && timers.Contains("pc awake reset") &&
+                all != null && all.Contains("pc purge") && all.Contains("pc wake") &&
+                all.Contains("pc lease mode countdown | soon"));
+            Check("help topics: command lookup filters matching lines",
+                hold != null && hold.Contains("pc hold reset") && !hold.Contains("pc sleep 60") &&
+                lease != null && lease.Contains("pc lease status") &&
+                lease.Contains("pc lease mode countdown | soon"));
+            Check("help topics: unknown topic returns null",
+                Program.HelpText(new[] { "help", "nope" }) == null);
+        }
+
         private static void RunLocalizationTests()
         {
             Loc.Lang = "ru";
-            Check("loc: help lists lease commands",
+            Check("loc: help overview lists core commands and topics",
+                Loc.T("help").Contains("pc tray start | exit") &&
+                Loc.T("help").Contains("pc status | st") &&
+                Loc.T("help").Contains("pc hold | release") &&
                 Loc.T("help").Contains("pc lease hold <id> [ttl]") &&
-                Loc.T("help").Contains("pc lease release <id>") &&
-                Loc.T("help").Contains("pc lease status") &&
-                Loc.T("help").Contains("pc lease run -- <command>") &&
-                Loc.T("help").Contains("pc lease mode restart | grace"));
-            string leaseHelp = Loc.T("help");
-            Check("loc: help separates lease commands into their own block",
-                leaseHelp.Contains("\n\n  pc lease hold <id> [ttl]") &&
-                leaseHelp.Contains("pc lease mode restart | grace") &&
-                leaseHelp.Contains("\n\n  pc status | st") &&
-                leaseHelp.IndexOf("pc lease mode restart | grace", StringComparison.Ordinal) <
-                leaseHelp.IndexOf("\n\n  pc status | st", StringComparison.Ordinal));
+                Loc.T("help").Contains(Loc.T("helpMore")) &&
+                !Loc.T("help").Contains("pc purge"));
+            Check("loc: help lease block lists all lease commands",
+                Loc.T("helpLeases").Contains("pc lease hold <id> [ttl]") &&
+                Loc.T("helpLeases").Contains("pc lease release <id>") &&
+                Loc.T("helpLeases").Contains("pc lease status") &&
+                Loc.T("helpLeases").Contains("pc lease run -- <command>") &&
+                Loc.T("helpLeases").Contains("pc lease mode countdown | soon"));
+            string overviewHelp = Loc.T("help");
+            Check("loc: help shows lease commands as a separate block",
+                overviewHelp.Contains("\n\n  pc lease hold <id> [ttl]") &&
+                overviewHelp.Contains("\n\n" + Loc.T("helpMore")) &&
+                overviewHelp.IndexOf("pc lease status", StringComparison.Ordinal) <
+                overviewHelp.IndexOf("\n\n" + Loc.T("helpMore"), StringComparison.Ordinal));
             Check("loc: ru ok", Loc.T("ok") == "ОК");
             Check("loc: ru day and duration",
                 Loc.T("today") == "Сегодня" && Loc.T("previewIn", Loc.T("durHM", 1, 30)) == "через 1 ч 30 мин");
@@ -210,18 +249,22 @@ namespace Pcoffee.Tests
                 Loc.T("pickerTitleHold") == " ☕ Не спать · Настроить время" &&
                 Loc.T("pickerTitleSleep") == " ☕ Сон · Настроить время" &&
                 Loc.T("pickerTitleAwake") == " ☕ Пробуждение · Настроить время");
-            Check("loc: help groups commands and lists purge/start",
-                Loc.T("help").Contains("pc purge") && Loc.T("help").Contains("pc tray start | exit") &&
-                Loc.T("help").Contains("pc tray autostart add | remove") &&
-                Loc.T("help").Contains("pc -v | --version") &&
-                Loc.T("help").Contains("pc status | st") &&
-                Loc.T("help").Contains("pc display hold | release") && Loc.T("help").Contains("pc display off") &&
-                Loc.T("help").Contains("pc sleep now") && Loc.T("help").Contains("pc sleep | hibernate") &&
-                Loc.T("help").Contains("pc shutdown | restart") && Loc.T("purged").Length > 0);
+            Check("loc: help topic blocks list every command group",
+                Loc.T("helpTray").Contains("pc tray autostart add | remove") &&
+                Loc.T("helpTimers").Contains("pc sleep now") && Loc.T("helpTimers").Contains("pc awake reset") &&
+                Loc.T("helpPower").Contains("pc display hold | release") &&
+                Loc.T("helpPower").Contains("pc display off") &&
+                Loc.T("helpPower").Contains("pc sleep | hibernate") &&
+                Loc.T("helpPower").Contains("pc shutdown | restart") &&
+                Loc.T("helpNet").Contains("pc wake") &&
+                Loc.T("helpSettings").Contains("pc purge") &&
+                Loc.T("helpSettings").Contains("pc -v | --version") &&
+                Loc.T("purged").Length > 0);
             Check("loc: help lists tray commands first",
-                Loc.T("help").IndexOf("pc tray start | exit") >= 0 &&
-                Loc.T("help").IndexOf("pc tray start | exit") < Loc.T("help").IndexOf("pc tray autostart add | remove") &&
-                Loc.T("help").IndexOf("pc tray autostart add | remove") < Loc.T("help").IndexOf("pc hold"));
+                Loc.T("helpTray").IndexOf("pc tray start | exit") >= 0 &&
+                Loc.T("helpTray").IndexOf("pc tray start | exit") <
+                Loc.T("helpTray").IndexOf("pc tray autostart add | remove") &&
+                Loc.T("help").IndexOf("pc tray start | exit") < Loc.T("help").IndexOf("pc hold"));
             Check("version: cup mark and pcoffee X.Y.Z",
                 System.Text.RegularExpressions.Regex.IsMatch(Program.VersionText(), @"^ ☕pcoffee \d+\.\d+\.\d+$"));
             Check("loc: about label uses app version (ru)",
@@ -344,24 +387,30 @@ namespace Pcoffee.Tests
                 LeaseSleepRules.IsDeferred(sleepAt, true, endAt) &&
                 !LeaseSleepRules.IsDeferred(sleepAt, false, endAt) &&
                 !LeaseSleepRules.IsDeferred(sleepAt, true, new DateTime(2026, 12, 29, 10, 29, 59)));
-            Check("sleep rules: restart after work uses full configured duration",
-                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Restart, endAt) ==
+            Check("sleep rules: countdown after work uses configured duration",
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Countdown, endAt) ==
                 endAt.Add(duration));
-            Check("sleep rules: grace after work sleeps after short grace",
-                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Grace, endAt) ==
-                endAt.AddSeconds(LeaseSleepRules.GraceSeconds));
+            Check("sleep rules: soon after work sleeps after 5 seconds",
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Soon, endAt) ==
+                endAt.AddSeconds(LeaseSleepRules.SoonSeconds));
             Check("sleep rules: future timer is unchanged when leases end",
-                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Restart,
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, duration, LeaseSleepMode.Countdown,
                     new DateTime(2026, 12, 29, 10, 0, 0)) == sleepAt &&
-                LeaseSleepRules.AdjustAfterLeasesEnd(DateTime.MinValue, duration, LeaseSleepMode.Restart,
+                LeaseSleepRules.AdjustAfterLeasesEnd(DateTime.MinValue, duration, LeaseSleepMode.Countdown,
                     endAt) == DateTime.MinValue);
             Check("sleep rules: missing duration falls back to one minute",
-                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, TimeSpan.Zero, LeaseSleepMode.Restart, endAt) ==
+                LeaseSleepRules.AdjustAfterLeasesEnd(sleepAt, TimeSpan.Zero, LeaseSleepMode.Countdown, endAt) ==
                 endAt.AddMinutes(1));
-            Check("sleep rules: mode parsing defaults to restart",
-                LeaseSleepRules.ParseMode(null) == LeaseSleepMode.Restart &&
-                LeaseSleepRules.ParseMode("restart") == LeaseSleepMode.Restart &&
-                LeaseSleepRules.ParseMode("GRACE") == LeaseSleepMode.Grace);
+            Check("sleep rules: mode parsing accepts new names and legacy values",
+                LeaseSleepRules.ParseMode(null) == LeaseSleepMode.Countdown &&
+                LeaseSleepRules.ParseMode("countdown") == LeaseSleepMode.Countdown &&
+                LeaseSleepRules.ParseMode("restart") == LeaseSleepMode.Countdown &&
+                LeaseSleepRules.ParseMode("SOON") == LeaseSleepMode.Soon &&
+                LeaseSleepRules.ParseMode("grace") == LeaseSleepMode.Soon &&
+                LeaseSleepRules.ModeToken(LeaseSleepMode.Countdown) == "countdown" &&
+                LeaseSleepRules.ModeToken(LeaseSleepMode.Soon) == "soon" &&
+                LeaseSleepRules.ToggleMode(LeaseSleepMode.Countdown) == LeaseSleepMode.Soon &&
+                LeaseSleepRules.NormalizeMode("grace") == "soon");
         }
 
         private static void RunWatchedProgramTests()
@@ -391,6 +440,12 @@ namespace Pcoffee.Tests
             Check("watched: detects running process by full path",
                 statuses.Count == 2 && statuses[0].Running && statuses[0].Pids.Length > 0 &&
                 !statuses[1].Running);
+
+            Point clamped = WindowPlacement.Clamp(new Point(-100000, -100000), new Size(800, 600));
+            bool onScreen = false;
+            foreach (Screen screen in Screen.AllScreens)
+                if (screen.WorkingArea.Contains(clamped)) { onScreen = true; break; }
+            Check("window placement: clamps off-screen position onto a working area", onScreen);
         }
 
         private static void RunAutostartTests()
