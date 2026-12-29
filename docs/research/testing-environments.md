@@ -75,6 +75,7 @@ Decision (2026-12-27): use Windows Sandbox as the primary local environment for 
   powershell -NoProfile -ExecutionPolicy Bypass -File tests\sandbox\start-sandbox.ps1
   ```
 - Guest logs and `result.json` stay in `.cache/sandbox/<timestamp>`; `docs/research/private/` and `.cache/` remain gitignored. No admin rights, network, or extra packages are needed inside the guest; only the pre-enabled Windows Sandbox feature on the host is required.
+- Validation status (2026-12-29): committed but not yet verified end-to-end on the host — Windows Sandbox launches did not reach the guest logon command. Tracked as blocked task D1 in [PLANS.md](../../PLANS.md).
 
 ## Recommended test layers
 

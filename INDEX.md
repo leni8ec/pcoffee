@@ -3,7 +3,7 @@
 - [README.md](README.md) — human landing: overview, quick start, command table (English).
 - [README.ru.md](README.ru.md) — Russian README.
 - [AGENTS.md](AGENTS.md) — project rules and verification constraints.
-- [PLANS.md](PLANS.md) — current release checklist and Scoop/WinGet distribution backlog.
+- [PLANS.md](PLANS.md) — release checklist, recurring release procedure, and deferred/blocked task register (IDs D1–D3).
 - [docs/architecture.md](docs/architecture.md) — product intent, responsibilities, invariants, control endpoint.
 - [docs/initiatives/sleep-hold-leases.md](docs/initiatives/sleep-hold-leases.md) — proposed future per-program sleep-hold leases (not implemented).
 - [docs/behavior.md](docs/behavior.md) — user-visible timer rules, time syntax, commands, picker interaction, persistence.
