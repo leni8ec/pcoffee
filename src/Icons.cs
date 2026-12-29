@@ -31,10 +31,23 @@ namespace Pcoffee
             return new Rectangle((int)Math.Round(cx - 3.5), (int)Math.Round(cy - 3.5), 7, 7);
         }
 
-        // active[0..2] = hold, sleep, awake timers enabled.
-        public static Icon Make(string theme, bool awake, bool[] active)
+        // active[0..2] = hold, sleep, awake timers enabled; locked = a program lease holds sleep.
+        public static Icon Make(string theme, bool awake, bool[] active, bool locked)
         {
-            return theme == "mono" ? MakeMono(awake, active) : MakeColor(awake, active);
+            return theme == "mono" ? MakeMono(awake, active, locked) : MakeColor(awake, active, locked);
+        }
+
+        private static void DrawLockBadge(Graphics g, float scale, Color badgeColor, Color glyphColor)
+        {
+            float cx = 6.5f * scale;
+            float cy = 26.5f * scale;
+            float radius = 4.8f * scale;
+            using (var badge = new SolidBrush(badgeColor))
+                g.FillEllipse(badge, cx - radius, cy - radius, radius * 2f, radius * 2f);
+            using (var shackle = new Pen(glyphColor, 1.15f * scale))
+                g.DrawArc(shackle, 5.0f * scale, 22.8f * scale, 3.0f * scale, 4.0f * scale, 180f, 180f);
+            using (var body = new SolidBrush(glyphColor))
+                g.FillRectangle(body, 4.5f * scale, 24.8f * scale, 4.0f * scale, 3.4f * scale);
         }
 
         // Clone owns an independent HICON; release the temporary bitmap handle.
@@ -45,7 +58,7 @@ namespace Pcoffee
             finally { Native.DestroyIcon(handle); }
         }
 
-        private static Icon MakeColor(bool awake, bool[] active)
+        private static Icon MakeColor(bool awake, bool[] active, bool locked)
         {
             using (var bmp = new Bitmap(32, 32))
             using (var g = Graphics.FromImage(bmp))
@@ -71,6 +84,8 @@ namespace Pcoffee
                     for (int i = 0; i < ColorAnglesDeg.Length && i < active.Length; i++)
                         if (active[i]) g.FillEllipse(dot, ColorDot(ColorAnglesDeg[i]));
                 }
+                if (locked)
+                    DrawLockBadge(g, 1f, Color.FromArgb(255, 236, 200), Color.FromArgb(88, 54, 28));
                 return FromBitmap(bmp);
             }
         }
@@ -78,12 +93,12 @@ namespace Pcoffee
         // Exact Lucide "coffee" geometry (ISC, see assets/LUCIDE-LICENSE.txt):
         // off = black cup without steam, on = white cup with three steam strokes.
         // The timer dot triangle is drawn inside the cup body.
-        private static Icon MakeMono(bool awake, bool[] active)
+        private static Icon MakeMono(bool awake, bool[] active, bool locked)
         {
             string resource = awake ? "icon.cup.steam.png" : "icon.cup.png";
             using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
             {
-                if (stream == null) return MakeColor(awake, active);
+                if (stream == null) return MakeColor(awake, active, locked);
                 using (var source = new Bitmap(stream))
                 using (var hi = new Bitmap(64, 64))
                 using (var bmp = new Bitmap(32, 32))
@@ -108,6 +123,8 @@ namespace Pcoffee
                             Rectangle r = MonoDots[i];
                             g.FillEllipse(dot, r.X * 2, r.Y * 2, r.Width * 2, r.Height * 2);
                         }
+                        if (locked)
+                            DrawLockBadge(g, 2f, Color.FromArgb(15, 15, 15), Color.FromArgb(245, 245, 245));
                     }
                     using (var g = Graphics.FromImage(bmp))
                     {

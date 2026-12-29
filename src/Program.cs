@@ -320,44 +320,19 @@ namespace Pcoffee
 
         internal static string HelpText(string[] args)
         {
+            string full = Loc.T("help");
             string topic = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "";
-            if (args.Length <= 1 || topic.Length == 0 || topic == "help") return Loc.T("help");
-            if (topic == "all") return HelpPage(HelpAllBody());
-            if (topic == "tray" || topic == "timers" || topic == "leases" ||
-                topic == "power" || topic == "net" || topic == "settings")
-            {
-                string key = "help" + char.ToUpperInvariant(topic[0]) + topic.Substring(1);
-                return HelpPage(Loc.T(key));
-            }
-            string filtered = FilterHelpLines(topic);
+            if (args.Length <= 1 || topic.Length == 0 || topic == "help") return full;
+            string filtered = FilterHelpLines(topic, full);
             if (filtered.Length > 0)
-                return HelpPage(Loc.T("helpFor", topic) + "\n\n" + filtered);
+                return "\n" + Loc.T("helpCaption", Loc.T("description")) + "\n\n" + filtered;
             return null;
         }
 
-        private static string HelpPage(string body)
-        {
-            return "\n" + Loc.T("helpCaption", Loc.T("description")) + "\n\n" +
-                body.Trim('\n') + "\n\n" + Loc.T("helpMore");
-        }
-
-        private static string HelpAllBody()
-        {
-            return string.Join("\n\n", new[]
-            {
-                Loc.T("helpTray"),
-                Loc.T("helpTimers"),
-                Loc.T("helpLeases"),
-                Loc.T("helpPower"),
-                Loc.T("helpNet"),
-                Loc.T("helpSettings")
-            });
-        }
-
-        private static string FilterHelpLines(string topic)
+        private static string FilterHelpLines(string topic, string full)
         {
             var matched = new List<string>();
-            foreach (string raw in HelpAllBody().Split('\n'))
+            foreach (string raw in full.Split('\n'))
             {
                 string line = raw.TrimEnd('\r');
                 if (!line.StartsWith("  pc ", StringComparison.Ordinal)) continue;

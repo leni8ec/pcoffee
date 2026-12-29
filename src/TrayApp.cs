@@ -40,7 +40,6 @@ namespace Pcoffee
         private DateTime _holdUntil = DateTime.MinValue;
         private DateTime _wakeAt = DateTime.MinValue;
         private DateTime _sleepAt = DateTime.MinValue;
-        private TimeSpan _sleepDuration = TimeSpan.Zero;
         private readonly LeaseRegistry _leases = new LeaseRegistry();
         private List<string> _watchedPaths = new List<string>();
         private DateTime _lastWatchSync = DateTime.MinValue;
@@ -120,13 +119,16 @@ namespace Pcoffee
         private Icon GetIcon()
         {
             bool[] slots = ActiveSlots();
-            bool awake = CombinedAwake(DateTime.Now);
+            DateTime now = DateTime.Now;
+            bool awake = CombinedAwake(now);
+            bool locked = LeaseActive(now);
             string key = Loc.Theme + ":" + (awake ? "1" : "0") + ":" +
-                         (slots[0] ? "1" : "0") + (slots[1] ? "1" : "0") + (slots[2] ? "1" : "0");
+                         (slots[0] ? "1" : "0") + (slots[1] ? "1" : "0") + (slots[2] ? "1" : "0") +
+                         ":" + (locked ? "1" : "0");
             Icon icon;
             if (!_icons.TryGetValue(key, out icon))
             {
-                icon = Icons.Make(Loc.Theme, awake, slots);
+                icon = Icons.Make(Loc.Theme, awake, slots, locked);
                 _icons[key] = icon;
             }
             return icon;
@@ -332,8 +334,10 @@ namespace Pcoffee
 
         private static string ModeLabel(string mode)
         {
-            return Loc.T(LeaseSleepRules.ParseMode(mode) == LeaseSleepMode.Soon
-                ? "leaseModeSoon" : "leaseModeCountdown");
+            if (LeaseSleepRules.ParseMode(mode) == LeaseSleepMode.Soon)
+                return Loc.T("leaseModeSoon");
+            return Loc.T("leaseModeProlongTime",
+                SystemSleepTimeout.FormatSeconds(SystemSleepTimeout.ReadSeconds()));
         }
 
         private void OpenPicker(string title, string timerKey, string verb)
@@ -469,8 +473,11 @@ namespace Pcoffee
         {
             if (_sleepAt == DateTime.MinValue) return;
             if (_leases.AnyActive(now)) return;
-            DateTime adjusted = LeaseSleepRules.AdjustAfterLeasesEnd(_sleepAt, _sleepDuration,
-                LeaseSleepRules.ParseMode(Loc.LeaseSleepMode), now);
+            LeaseSleepMode mode = LeaseSleepRules.ParseMode(Loc.LeaseSleepMode);
+            TimeSpan prolong = mode == LeaseSleepMode.Prolong
+                ? TimeSpan.FromSeconds(SystemSleepTimeout.ReadSeconds())
+                : TimeSpan.Zero;
+            DateTime adjusted = LeaseSleepRules.AdjustAfterLeasesEnd(_sleepAt, prolong, mode, now);
             if (adjusted != _sleepAt) _sleepAt = adjusted;
         }
 
@@ -569,7 +576,6 @@ namespace Pcoffee
             _holdUntil = holdUntil;
             _wakeAt = wakeAt;
             _sleepAt = sleepAt;
-            if (sleepAt == DateTime.MinValue) _sleepDuration = TimeSpan.Zero;
             _stateChanged.Set();
             UpdateUI();
             return StatusText();
@@ -646,25 +652,30 @@ namespace Pcoffee
             return text.Length > 63 ? text.Substring(0, 63) : text;
         }
 
-        private string ReleaseAll()
+        private string ReleaseLocal()
         {
-            _leases.ReleaseAll();
             DateTime wake = _wakeAt;
             if (wake != DateTime.MinValue && WakeTimer.Clear()) wake = DateTime.MinValue;
             return ApplyState(false, DateTime.MinValue, wake, DateTime.MinValue);
         }
 
+        private string ReleaseAll()
+        {
+            _leases.ReleaseAll();
+            return ReleaseLocal();
+        }
+
         private void OnIconClick(object sender, EventArgs e)
         {
-            if (TimerCount() > 0) ReleaseAll();
-            else OnToggle(null, EventArgs.Empty);
+            OnToggle(null, EventArgs.Empty);
         }
 
         private void OnToggle(object sender, EventArgs e)
         {
-            if (_awake || TimerCount() > 0 || LeaseActive(DateTime.Now))
-                ReleaseAll();
-            else
+            TrayToggleAction action = TrayToggle.Decide(_awake, TimerCount() > 0,
+                LeaseActive(DateTime.Now));
+            if (action == TrayToggleAction.ReleaseLocal) ReleaseLocal();
+            else if (action == TrayToggleAction.TurnOnManual)
                 ApplyState(true, DateTime.MinValue, _wakeAt, DateTime.MinValue);
         }
 
@@ -925,8 +936,6 @@ namespace Pcoffee
             DateTime wake = _wakeAt;
             if (!TimerRules.KeepWakeAfterSleep(_wakeAt, at) && WakeTimer.Clear())
                 wake = DateTime.MinValue;
-            TimeSpan duration = at - DateTime.Now;
-            _sleepDuration = duration > TimeSpan.Zero ? duration : TimeSpan.Zero;
             return ApplyState(keepHold, keepHold ? _holdUntil : DateTime.MinValue, wake, at);
         }
 

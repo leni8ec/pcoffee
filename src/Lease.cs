@@ -135,7 +135,7 @@ namespace Pcoffee
 
     internal enum LeaseSleepMode
     {
-        Countdown,
+        Prolong,
         Soon
     }
 
@@ -156,12 +156,13 @@ namespace Pcoffee
                 mode = LeaseSleepMode.Soon;
                 return true;
             }
-            if (normalized == "countdown" || normalized == "restart" || normalized == "fresh")
+            if (normalized == "prolong" || normalized == "countdown" ||
+                normalized == "restart" || normalized == "fresh")
             {
-                mode = LeaseSleepMode.Countdown;
+                mode = LeaseSleepMode.Prolong;
                 return true;
             }
-            mode = LeaseSleepMode.Countdown;
+            mode = LeaseSleepMode.Prolong;
             return false;
         }
 
@@ -174,7 +175,7 @@ namespace Pcoffee
 
         public static string ModeToken(LeaseSleepMode mode)
         {
-            return mode == LeaseSleepMode.Soon ? "soon" : "countdown";
+            return mode == LeaseSleepMode.Soon ? "soon" : "prolong";
         }
 
         public static string NormalizeMode(string value)
@@ -184,16 +185,16 @@ namespace Pcoffee
 
         public static LeaseSleepMode ToggleMode(LeaseSleepMode mode)
         {
-            return mode == LeaseSleepMode.Soon ? LeaseSleepMode.Countdown : LeaseSleepMode.Soon;
+            return mode == LeaseSleepMode.Soon ? LeaseSleepMode.Prolong : LeaseSleepMode.Soon;
         }
 
-        public static DateTime AdjustAfterLeasesEnd(DateTime sleepAt, TimeSpan configuredDuration,
+        public static DateTime AdjustAfterLeasesEnd(DateTime sleepAt, TimeSpan prolongDuration,
             LeaseSleepMode mode, DateTime now)
         {
             if (!TimerRules.IsActive(sleepAt) || sleepAt > now) return sleepAt;
             if (mode == LeaseSleepMode.Soon) return now.AddSeconds(SoonSeconds);
-            if (configuredDuration <= TimeSpan.Zero) configuredDuration = TimeSpan.FromMinutes(1);
-            return now.Add(configuredDuration);
+            if (prolongDuration <= TimeSpan.Zero) prolongDuration = TimeSpan.FromMinutes(1);
+            return now.Add(prolongDuration);
         }
     }
 }

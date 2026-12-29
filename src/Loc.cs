@@ -15,7 +15,7 @@ namespace Pcoffee
 
         public static string Lang = "en";
         public static string Theme = "color";
-        public static string LeaseSleepMode = "countdown";
+        public static string LeaseSleepMode = "prolong";
 
         public static string ConfigDir()
         {
@@ -31,7 +31,7 @@ namespace Pcoffee
         {
             Lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en";
             Theme = "color";
-            LeaseSleepMode = "countdown";
+            LeaseSleepMode = "prolong";
             Settings.Clear();
             try
             {
