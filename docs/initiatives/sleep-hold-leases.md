@@ -43,19 +43,19 @@ An active lease must not only block sleep immediately; it must also defer an arm
 
 Two configurable modes:
 
-- **New countdown (default, `countdown`):** when the last lease ends, the sleep timer starts again with its configured sleep duration, as if the user had just set the timer. The duration is whatever was configured for the sleep timer, not a fixed interval. If the user set `sleep 30` at 10:00 and a program works from 10:10 to 11:00, the PC stays awake until 11:30.
-- **Soon after work (`soon`):** when the last lease ends, an armed sleep timer fires after 5 seconds instead of granting a new full window. This keeps the "sleep as soon as the work finishes" behavior available as an explicit preference.
+- **Prolong (default, `prolong`):** when the last lease ends, the deferred sleep is extended by the Windows `Sleep after` timeout from the active power plan for the current power source (falls back to the other power rail or 30 minutes when never/unavailable). The menu label shows the actual duration, e.g. `prolong (1 h)`. If Windows is configured for 30 minutes and a program works from 10:10 to 11:00, the PC stays awake until 11:30.
+- **Soon after work (`soon`):** when the last lease ends, an armed sleep timer fires after 5 seconds instead of granting a new window. This keeps the "sleep as soon as the work finishes" behavior available as an explicit preference.
 
-Example: at 10:00 the user sets `sleep 30` (due 10:30). A program works from 10:10 to 11:00. With **new countdown**, sleep fires at 11:30; with **soon**, it fires 5 seconds after 11:00.
+Example: at 10:00 the user sets `sleep 30` (due 10:30) and Windows sleep timeout is 30 minutes. A program works from 10:10 to 11:00. With **prolong**, sleep is extended to 11:30; with **soon**, it fires 5 seconds after 11:00.
 
 Existing overlap rules for manual `hold` and `sleep` timers remain in [behavior.md](../behavior.md); leases add a separate postponement layer rather than deleting the sleep timer.
 
 ## Resolved implementation decisions (2026-12-29)
 
-- **Manual override:** manual `release` and turning the tray toggle or left-click off clear manual hold, timers, and all leases; per-ID lease `release` removes only that lease. `hold reset` clears only the manual hold timer.
+- **Manual override and icon lock:** explicit CLI `release` clears manual hold, timers, and all leases. The tray toggle/left-click controls only the manual hold and local timers and never clears leases; while a lease holds sleep it is locked (tray-off is a no-op when only leases hold) and the icon shows a lock badge in color and mono themes. Per-ID lease `release` removes only that lease. `hold reset` clears only the manual hold timer.
 - **Watched matching:** configured entries match the exact full executable path case-insensitively and track any running PIDs, checked once a minute (process presence only, not real activity; dialogs say so explicitly); synthetic lease ID is `watch:<full path>`. Adding uses a running-process picker; unreadable/elevated process paths are skipped. `Clear all` removes every watched program from the `Leases` submenu and the watched-programs dialog. Dialog positions are remembered.
-- **Persistence:** watched paths live as `watched.0`, `watched.1`, ..., dialog positions as `watched_x`/`watched_y` and `picker_x`/`picker_y`, and the sleep-after-work mode as `leasesleepmode` in `settings.txt`; defaults are no watched entries and `countdown`; legacy `restart`/`grace` values normalize on load.
-- **Soon interval:** the `soon` mode sleeps 5 seconds after the last lease ends; `countdown` (default) re-arms the configured sleep duration. The `Leases` submenu stays open while toggling the mode.
+- **Persistence:** watched paths live as `watched.0`, `watched.1`, ..., dialog positions as `watched_x`/`watched_y` and `picker_x`/`picker_y`, and the sleep-after-work mode as `leasesleepmode` in `settings.txt`; defaults are no watched entries and `prolong`; legacy `countdown`/`restart`/`fresh`/`grace` values normalize on load.
+- **Prolong interval:** the `prolong` mode (default) extends by the Windows system sleep timeout read from the active power plan; the label shows it as `prolong (<formatted time>)`. `soon` sleeps 5 seconds after the last lease ends. The `Leases` submenu stays open while toggling the mode.
 - **Wrapper defaults:** `pc lease run` uses `run:<child-pid>` as default ID, a 300-second TTL renewed at half the TTL, releases on exit, and propagates the child exit code.
 - **Protocol replies:** single-line JSON with `v`, `ok`, and `error` on failure; `hold` includes `id`/`ttl`/`expiresIn`, `release` includes `id`/`released`, and `status` includes `manual`, `combined`, and `leases` with `source`.
 

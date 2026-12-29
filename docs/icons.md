@@ -8,6 +8,7 @@ Visual norms for the Windows tray icon. Interface ordering and dialog rules are 
 - Slot order is `hold`, `sleep`, `awake`.
 - Dots are always brighter than the base icon color.
 - Icons are 32×32, anti-aliased, and crisp at tray size. Rendering must release temporary OS icon handles.
+- Active program leases add a small padlock badge at the bottom-left corner in both themes: it means the PC is held by a program lease and the tray toggle cannot turn it off. The badge does not replace timer dots. Color theme uses a light cream badge with a dark coffee padlock; monochrome theme uses a dark badge with a light padlock so it reads on the ON cup.
 
 ## Color theme
 
