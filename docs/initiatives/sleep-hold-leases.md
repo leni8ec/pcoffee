@@ -1,6 +1,6 @@
 # Sleep-hold leases
 
-Status: proposed future initiative, not implemented. Current behavior is owned by [behavior.md](../behavior.md); architecture is in [architecture.md](../architecture.md).
+Status: implemented. User-visible behavior is owned by [behavior.md](../behavior.md#sleep-hold-leases); architecture is in [architecture.md](../architecture.md). This note keeps the rationale and the resolved implementation decisions.
 
 ## Concept
 
@@ -48,7 +48,16 @@ Two configurable modes are planned:
 
 Example: at 10:00 the user sets `sleep 30` (due 10:30). A program works from 10:10 to 11:00. With **restart after work**, sleep fires at 11:30; with **sleep after work**, it fires shortly after 11:00.
 
-Existing overlap rules for manual `hold` and `sleep` timers remain in [behavior.md](../behavior.md); leases add a separate postponement layer rather than deleting the sleep timer. How manual `release` or a tray click should override active leases, the exact tracked-app matching granularity, the setting name and storage location, the short grace interval, and default TTL/renew intervals remain open decisions for implementation.
+Existing overlap rules for manual `hold` and `sleep` timers remain in [behavior.md](../behavior.md); leases add a separate postponement layer rather than deleting the sleep timer.
+
+## Resolved implementation decisions (2026-12-29)
+
+- **Manual override:** manual `release` and turning the tray toggle or left-click off clear manual hold, timers, and all leases; per-ID lease `release` removes only that lease. `hold reset` clears only the manual hold timer.
+- **Watched matching:** configured entries match the exact full executable path case-insensitively and track any running PIDs, polled every 2 seconds; synthetic lease ID is `watch:<full path>`. Adding uses a running-process picker; unreadable/elevated process paths are skipped.
+- **Persistence:** watched paths live as `watched.0`, `watched.1`, ... and the sleep-after-work mode as `leasesleepmode` in `settings.txt`; defaults are no watched entries and `restart`.
+- **Grace interval:** the `grace` mode sleeps 5 seconds after the last lease ends; `restart` (default) re-arms the full configured sleep duration.
+- **Wrapper defaults:** `pc lease run` uses `run:<child-pid>` as default ID, a 300-second TTL renewed at half the TTL, releases on exit, and propagates the child exit code.
+- **Protocol replies:** single-line JSON with `v`, `ok`, and `error` on failure; `hold` includes `id`/`ttl`/`expiresIn`, `release` includes `id`/`released`, and `status` includes `manual`, `combined`, and `leases` with `source`.
 
 ## Possible integrations
 

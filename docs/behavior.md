@@ -6,7 +6,7 @@ User-visible semantics: timer rules, time syntax, command effects, conflict rule
 
 Up to three timers can exist at once, one per type, in order **hold**, **sleep**, **awake**:
 
-- **hold** — keeps Windows awake from now until a chosen time (`hold 90`, `hold until 22:50`) or indefinitely (`hold`). `hold reset` cancels only the hold timer; `release` releases the hold and cancels all timers.
+- **hold** — keeps Windows awake from now until a chosen time (`hold 90`, `hold until 22:50`) or indefinitely (`hold`). `hold reset` cancels only the hold timer; `release` releases the hold, cancels all timers, and clears all leases.
 - **sleep** — suspends Windows at a chosen time (`sleep 60`, `sleep at 22:50`) or immediately (`sleep` / `sleep now`; `sleep` is an alias for `sleep now`). `sleep reset` cancels the sleep timer. Uses S3 sleep.
 - **awake** — wakes the PC from sleep at a chosen time (`awake 60`, `awake 22:50`) using a Windows wake timer. Requires administrator rights; without them menu items are disabled with `(require admin)` and the CLI prints `awake requires administrator rights: run pcoffee as admin.`. Works from S3/S4 sleep when Wake Timers are enabled in BIOS/OS; cannot wake from full shutdown (S5). `awake reset` removes the wake timer. Removing an armed wake timer also requires administrator rights: a non-admin `release` or tray click cancels hold and sleep timers but leaves the wake timer armed and visible in status; use `awake reset` from an elevated CLI.
 
@@ -30,10 +30,27 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 
 ## Manual control
 
-- Left-click on the tray icon: if any timer is active, all removable timers are cancelled and the state becomes off; otherwise it toggles the hold on/off. Right-click only opens the menu.
-- Each timer group's `Reset` cancels only that group's timer.
-- `release` cancels all timers and releases the hold, subject to the wake-timer elevation limit above.
+- Left-click on the tray icon: if any timer or lease is active, all removable timers and leases are cancelled and the state becomes off; otherwise it toggles the hold on/off. Right-click only opens the menu.
+- Each timer group's `Reset` cancels only that group's timer; cancelling the hold group does not release active leases.
+- `release` cancels all timers, releases the hold and clears all leases, subject to the wake-timer elevation limit above.
 - When a timer fires, the state changes accordingly (sleep suspends, hold end releases the hold, wake time clears the elapsed wake marker) and the fired timer is cleared.
+
+## Sleep-hold leases
+
+Programs can hold sleep separately from the manual tray toggle through per-program leases. The PC stays awake while the manual hold (including a timed hold) is on **or** at least one lease is active. Each lease has an `id`, an optional `ttl` in seconds, and an optional `reason`; repeating `hold` with the same `id` refreshes its TTL (omitted or `0` means no expiry, held until released, cleared by manual override, or tray exit).
+
+- **Control endpoint protocol**: JSON lines with `"v":1` over the existing named pipe, one request per connection:
+  ```json
+  {"v":1,"cmd":"hold","id":"opencode","ttl":300,"reason":"agent run"}
+  {"v":1,"cmd":"release","id":"opencode"}
+  {"v":1,"cmd":"status"}
+  ```
+  Replies are single-line JSON. `hold` returns `ok`, `id`, `ttl`, `expiresIn`; `release` returns `ok`, `id`, `released` and is idempotent for absent or expired IDs; `status` returns `manual`, `combined`, and a `leases` array with `id`, `ttl`, `expiresIn`, `reason`, `source` (`explicit` or `watched`). Errors return `{"v":1,"ok":false,"error":"..."}`. IDs are non-empty, at most 128 characters, without control characters; TTL is whole seconds `0..31536000`.
+- **CLI**: `pc lease hold <id> [ttl]` acquires or refreshes a named lease; `pc lease release <id>` removes only that lease; `pc lease status` shows manual state, active leases, and the combined verdict; `pc lease run [--id <id>] [--ttl <sec>] -- <command> [args...]` runs a command under a lease (`run:<child-pid>` by default, default TTL 300 seconds, renewed at half the TTL, released on exit, propagates the child exit code); `pc lease mode restart|grace` selects the sleep-timer behaviour after leases end.
+- **Manual override**: `pc release` and turning the tray toggle or left-click off clear all leases together with the manual hold and timers. `pc hold reset` affects only the manual hold timer. Releasing one lease leaves other leases and the manual hold untouched.
+- **Watched programs**: the tray menu `Leases` submenu lists active leases and configured watched programs with `running` / `not running` state. `Watched programs...` opens a dialog to add entries from a running-process picker or remove them. Matching uses the exact full executable path (case-insensitive) across running PIDs; a watched program that is running contributes the synthetic lease `watch:<full path>`. The tray polls watched programs every 2 seconds. Processes whose executable path is not readable (elevated or protected) are not listed or matched.
+- **Sleep-timer interaction**: an armed sleep timer that becomes due while any lease is active does not suspend and stays armed; the deferral does not cancel the lease or the user's sleep intent. When the last lease ends while the timer is deferred, `restart` mode (default) restarts the sleep timer with its full configured duration from that moment, while `grace` mode fires after a 5-second grace tick. The mode is chosen with `pc lease mode` or the `Leases` submenu. Immediate `sleep now` and other explicit power actions are not deferred by leases.
+- **Persistence**: the sleep-after-work mode is stored as `leasesleepmode` in `settings.txt` (`restart` when missing or invalid); watched programs are stored as `watched.0`, `watched.1`, ... in `settings.txt`, and invalid paths are dropped on load.
 - Display and power commands: `display hold` keeps the display on; `display release` allows display sleep; `display off` turns the display off immediately (mouse movement or a key press wakes it) and works from the CLI or tray menu. The tray's `Power options` submenu contains Sleep now (S3), a separator, Hibernate, Shut down, and Restart. Sleep now executes immediately. Hibernate, Shut down, and Restart show a closed lock; the first click arms the item and shows an open lock while keeping the submenu open, and the second click executes it. Reopening the menu resets the locks to closed. Their CLI equivalents are `sleep`/`sleep now`, `hibernate`, `shutdown`, and `restart`.
 - Autostart: `pc tray autostart add` writes the current user's `Run` registry value `pcoffee` pointing to `"pcoffee.exe" --tray`, and `pc tray autostart remove` deletes it. The same toggle is the top-level `Autostart` menu item above `Power options`. It needs no elevation and works without the tray running.
 - About: the tray menu item `About (v<version>) ...` sits above `Exit`, uses a muted dark coffee-gray text color, and opens `https://github.com/leni8ec/pcoffee` in the default browser.
@@ -56,13 +73,13 @@ An indefinite hold is treated as having no end for these rules and is cancelled 
 
 ## Persistence
 
-Language, icon theme, and remembered relative durations are stored per user in the application data directory. Remembering is automatic per timer, with no checkbox. Missing or invalid stored values fall back to defaults (system language, color theme, default durations).
+Language, icon theme, remembered relative durations, the lease sleep-after-work mode, and watched programs are stored per user in the application data directory. Remembering is automatic per timer, with no checkbox. Missing or invalid stored values fall back to defaults (system language, color theme, default durations, `restart` mode, no watched programs).
 
 ## System footprint
 
 Everything the utility can leave behind is named with `pcoffee` or lives under the `pcoffee` folder:
 
-- `%LOCALAPPDATA%\pcoffee\settings.txt` — user preferences and remembered durations.
+- `%LOCALAPPDATA%\pcoffee\settings.txt` — user preferences, remembered durations, lease mode, and watched program paths.
 - Scheduled task `pcoffee-awake` — exists only while an awake timer is armed; remove with `pc awake reset` or `pc purge` (elevated).
 - Registry value `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\pcoffee` — exists only while autostart is enabled; remove with `pc tray autostart remove` or `pc purge`.
 - Control pipe `Local\Pcoffee_<SID>` — exists only while the tray is running.

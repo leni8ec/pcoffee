@@ -47,4 +47,4 @@ NoSleep's tray is more convenient (one click, theme-aware icon, watched-app auto
 
 ## Future direction
 
-Connectors for OpenCode, T3 Code, JetBrains, and similar tools are planned as `hold`/`release` leases keyed by client `id` with `ttl` expiry over the same named pipe. This is documented in `docs/architecture.md` as a design target and is intentionally not implemented yet.
+Connectors for OpenCode, T3 Code, JetBrains, and similar tools were planned as `hold`/`release` leases keyed by client `id` with `ttl` expiry over the same named pipe. This design target was implemented on 2026-12-29; behavior is in [behavior.md](../behavior.md#sleep-hold-leases) and rationale in [sleep-hold-leases.md](../initiatives/sleep-hold-leases.md).

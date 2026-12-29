@@ -33,6 +33,7 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 - Two icon themes (`color` and `mono`) and one indicator dot per active timer.
 - Optional autostart at Windows sign-in from the top-level `Autostart` menu item or `pc tray autostart add`.
 - `About (v<version>) ...` menu item opens the repository homepage.
+- `Leases` submenu for per-program sleep holds and watched programs, with a running-process picker and live running/not-running state.
 - English and Russian interface, switchable in the menu or CLI.
 
 **Three timers**
@@ -51,6 +52,7 @@ pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH contr
 - CLI controls the running tray directly, without restarting it or killing processes.
 - Short time syntax: `60` means "in 60 minutes"; `.`, `,`, `-`, or `:` means a clock time (`22.50`, `22,50`, `22-50`, `22:50`).
 - Current status and active timers via `pc status`.
+- Per-program sleep-hold leases (`pc lease hold <id> [ttl]`, `pc lease release <id>`, `pc lease status`), a command wrapper (`pc lease run`), and sleep-after-work mode (`pc lease mode restart|grace`); adapters can also send `{"v":1,...}` JSON lines over the local control pipe.
 - Wake-on-LAN (magic packet) by MAC or local IP on the same network.
 - Turn off the display (`pc display off`); power actions (sleep now, hibernate, shut down, restart) are available from the tray menu and CLI.
 
@@ -84,9 +86,14 @@ This installs both `pcoffee.exe` (tray) and `pc.exe` (CLI) from the GitHub relea
 | `pc tray start \| exit` | start tray / close tray |
 | `pc tray autostart add \| remove` | enable / disable autostart at Windows sign-in |
 | `pc status \| st` | show status and active timers |
-| `pc hold` / `pc release` | keep awake / stop holding and cancel all timers |
+| `pc hold` / `pc release` | keep awake / stop holding, cancel all timers and clear leases |
 | `pc hold 90` / `pc hold until 22:50` | hold for 90 min / until 22:50 |
 | `pc hold reset` | cancel the hold timer |
+| `pc lease hold <id> [ttl]` | keep awake for a named lease (ttl in seconds; omit for no expiry) |
+| `pc lease release <id>` | release one named lease |
+| `pc lease status` | show active leases and hold state |
+| `pc lease run [--id <id>] [--ttl <sec>] -- <command>` | run a command under a lease and release on exit |
+| `pc lease mode restart\|grace` | sleep timer after the last lease ends |
 | `pc sleep 60` / `pc sleep 22.50` | sleep after 60 min / at 22:50 |
 | `pc sleep now` | suspend immediately (`pc sleep` is an alias) |
 | `pc sleep reset` | cancel the sleep timer |

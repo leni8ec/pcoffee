@@ -4,12 +4,12 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 
 ## Ordering (everywhere)
 
-**hold > sleep > awake** in CLI help, status lines, top-level tray menu groups, and icon dot slots.
+**hold > sleep > awake** in CLI help, status lines, top-level tray menu groups, and icon dot slots. The `Leases` tray submenu follows the `Awake` group before the display/theme section.
 
 ## CLI presentation
 
 - Help opens with the project caption from the language resources, then a single flat command list: one command per line, no section headers, no compound command lines, descriptions aligned in one column. Help descriptions state the user-visible result, not output format or implementation details. Alternative tokens use `|` (`pc status | st`, `pc display hold | release`); `/` separates meanings in descriptions. The canonical command comes before its alias, and command naming follows the rule in [AGENTS.md](../AGENTS.md).
-- Status is terse and parses cleanly in a terminal: an OFF state is one line; an ON state has an `ON` header, a blank line, then one aligned line per active timer. Times align in their own column.
+- Status is terse and parses cleanly in a terminal: an OFF state is one line; an ON state has an `ON` header, a blank line, then one aligned line per active timer and lease (`lease <id>` with an expiry time when the lease has a TTL). Times align in their own column.
 - Tooltips repeat the state compactly and fit the Windows tray tooltip length limit.
 
 ## Tray menu layout
@@ -18,6 +18,7 @@ Normative presentation rules: ordering, layout, and localization conventions. Co
 - Top-level timer groups appear in hold > sleep > awake order and are localized (`Hold` / `Sleep` / `Awake` in English; `Не спать` / `Усыпить` / `Разбудить` in Russian). Submenu item labels stay lowercase; each group has one custom item `set...` (`настроить...`) opening the shared picker, and duration presets read like `for 30 min` / `after 30 min`.
 - Each timer group starts with `Reset` (disabled when that group has no timer), then a separator, `set...`, a separator, and presets.
 - An active group gets a clock suffix on its top-level label (never a prefix, so the text does not shift).
+- Below the timer groups: the `Leases` submenu. It lists active leases and configured watched programs with `running` / `not running` state (or `No active leases`), followed by a separator, `Watched programs...`, and the `Sleep after work: restart|grace` toggle. The watched-programs dialog lists entries with status and opens a running-process picker to add an executable path; entries are removed individually.
 - Below the groups: separator, `Display hold`, `Turn off display 🖥️`, separator, theme, language, separator, top-level `Autostart` checkbox, `Power options` submenu (Sleep now, separator, Hibernate, Shut down, Restart), `About (v<version>) ...` (muted dark coffee-gray, opens the repository homepage), Exit. Unavailable admin-only awake actions are disabled and marked where space allows.
 - Power submenu items Sleep now executes immediately. Hibernate, Shut down, and Restart append a closed lock (`🔒`); the first click changes that item to an open lock (`🔓`) and keeps the submenu open, the second click executes it, and closing/reopening resets all locks to closed.
 
