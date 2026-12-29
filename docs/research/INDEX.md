@@ -10,4 +10,4 @@ Public, source-checked research tracked by git. Host-specific measurements, IP/M
 - [testing-environments.md](testing-environments.md) - VM/sandbox/container options and recommended test layers for pcoffee.
 - Icon review and visual candidates are in `docs/research/private/icon-options.md` and `docs/research/private/icons/` (gitignored third-party previews).
 
-Verification date: 2026-12-27. Facts are marked as **confirmed** (official docs, README, or source file) or **unverified** (third-party pages only).
+Verification date: 2026-12-29 (candidate feature comparison re-checked; earlier research 2026-12-27). Facts are marked as **confirmed** (official docs, README, or source file) or **unverified** (third-party pages only).

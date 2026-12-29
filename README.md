@@ -17,14 +17,26 @@ A lightweight **Caffeine alternative** and **PowerToys Awake alternative** for W
 | Tool | Tray one-click | CLI control of running instance | SSH | Hold timer | Sleep timer | Wake timer | Wake-on-LAN | Display hold | Display off | Portable / admin | License |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | **pcoffee** | yes | yes | yes | yes | yes | yes (admin) | yes | yes | yes | portable; admin only for wake timer | MIT |
-| PowerToys Awake | partial (mode menu) | partial (`--use-pt-config` + JSON) | partial (edit JSON) | yes | — | — | — | yes (`awake_keep_display_on`) | — | needs PowerToys install | MIT |
-| Caffeine (Zhorn) | yes | not confirmed (closed source) | not confirmed | yes | — | — | — | unverified | — | single tray exe | proprietary |
+| PowerToys Awake | partial (mode menu) | partial (`--use-pt-config` + JSON; `--pid` / `--time-limit`) | partial (edit JSON) | yes (`--time-limit`, `--expire-at`) | — | — | — | yes (`--display-on` / Keep screen on) | — | needs PowerToys install | MIT |
+| Caffeine (Zhorn) | yes | yes (`-appon`, `-appoff`, `-apptoggle`) | partial (CLI switches; SSH untested) | yes (`-activefor`, `-exitafter`, `-activeperiods`) | — | — | — | partial (`-stes` / simulated input) | — | single tray exe | proprietary |
 | Caffeine-for-Windows | yes | — (no IPC; startup flags `-on`, `-off`, `-minutes`) | — | yes (`-minutes`) | — | — | — | yes | — | portable single exe | MIT |
-| NoSleep | yes | — (no IPC; `--lang` only) | — | yes (watched apps) | — | — | — | partial | — | portable, no admin | Unlicense |
+| NoSleep | yes | — (no IPC; `--lang` only) | — | yes (watched apps) | — | — | — | yes (Keep screen on) | — | portable, no admin | Unlicense |
 | keep-awake | — | via PID (`list`, `stop <pid>`) | yes | yes (timeout) | — | — | — | — | — | portable CLI | BSD-3-Clause |
 | OpenCode plugins | — | — | — | while agent session runs | — | — | — | — | — | depends on plugin | varies |
 
-pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH control of the running process, plus sleep timer, wake timer, display hold and Wake-on-LAN in one small portable utility. Full source-checked comparison and links: [docs/research/candidates.md](docs/research/candidates.md).
+**Per-program sleep holds and automation**
+
+| Tool | Named leases (id / TTL) | Watched apps | PID / command wrapper | Sleep timer deferred by work |
+|---|---|---|---|---|
+| **pcoffee** | yes (JSON + CLI, refresh/expiry, multiple IDs) | yes (full exe path, running-process picker) | yes (`pc lease run -- <command>`) | yes (`restart` or `grace` after last lease) |
+| PowerToys Awake | partial (single PID-bound hold via `--pid` / `--use-parent-pid`; no named IDs or TTL refresh) | no | partial (`--pid` attaches to an existing process; no command launcher) | no (no sleep timer) |
+| Caffeine (Zhorn) | no (single global toggle) | partial (`-watchwindow:xx` matches window title, not exe path) | no | no (no sleep timer) |
+| Caffeine-for-Windows | no | no | no | no (no sleep timer) |
+| NoSleep | partial (watched app list acts as one automatic hold; no API/TTL/named release) | yes (app list; works only while NoSleep is enabled) | no | no (no sleep timer) |
+| keep-awake | partial (background hold with timeout and PID `list`/`stop`; no named API/TTL refresh) | no | partial (background copy tied to the launching session; no command launcher) | no (no sleep timer) |
+| OpenCode plugins | partial (session-scoped hold for OpenCode only) | no | no | no (no sleep timer) |
+
+pcoffee's distinct combination: one-click tray toggle **and** full CLI/SSH control of the running process, plus sleep timer, wake timer, display hold, Wake-on-LAN, named per-program sleep leases with TTL, watched programs, a command wrapper and sleep-timer deferral in one small portable utility. Full source-checked comparison and links: [docs/research/candidates.md](docs/research/candidates.md) (verified 2026-12-29).
 
 ## Features
 
