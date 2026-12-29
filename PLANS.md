@@ -32,7 +32,7 @@ Release checklists, the recurring release procedure, and a register of deferred 
 
 ## Release procedure (recurring)
 
-- Bump the version in `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, and the WinGet manifests; push `main` and tag `v<version>`. Detailed checklist: [docs/research/distribution.md](docs/research/distribution.md#release-checklist-current-010).
+- Bump the version in `src/Program.cs`, `src/app.manifest`, `bucket/pcoffee.json`, and the WinGet manifests; push `main` and tag `v<version>`. Detailed checklist: [docs/research/distribution.md](docs/research/distribution.md#release-checklist-current-020).
 - The release workflow builds, tests, packages, attests, and publishes `pcoffee.zip`; generates changelog notes from `feat`/`fix`/`perf` commits (features first, then fixes, then performance; newest first; closing `#123` references appended); and updates the Scoop and WinGet manifest hashes on `main`.
 - WinGet does not auto-update from GitHub Releases: every release after D2 acceptance must also submit the updated manifest to `microsoft/winget-pkgs` through the updated release pipeline or a manual `wingetcreate` PR.
 - After D3 acceptance, Excavator updates Scoop Extras automatically.
